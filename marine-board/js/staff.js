@@ -27,9 +27,10 @@ function renderCharts(S){
   for(let v=0;v<=mx;v+=mx/4) a+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}" class="grid"/><text x="${pl-6}" y="${Y(v)+4}" text-anchor="end" class="tx">${num(v)}</text>`;
   S.forEach((s,i)=>{ a+=`<rect x="${X(i)+bw*.2}" y="${Y(s.entries)}" width="${bw*.6}" height="${Y(0)-Y(s.entries)}" class="b-in"/>`;
     a+=`<text x="${X(i)+bw/2}" y="${H-6}" text-anchor="middle" class="tx">${s.h}時</text>` });
-  let p=''; for(let t=OPEN;t<CLOSE;t+=10){ const x=pl+(t-540)/(S.length*60)*(W-pl-pr); p+=`${p?'L':'M'}${x.toFixed(1)},${Y(occ(t)).toFixed(1)}` }
+  const t0=S[0].h*60;   // 横軸の左端（最初の時台の正時）
+  let p=''; for(let t=OPEN;t<CLOSE;t+=10){ const x=pl+(t-t0)/(S.length*60)*(W-pl-pr); p+=`${p?'L':'M'}${x.toFixed(1)},${Y(occ(t)).toFixed(1)}` }
   a+=`<path d="${p}" class="l-occ"/>`;
-  const xT=pl+(T-540)/(S.length*60)*(W-pl-pr); a+=`<line x1="${xT}" x2="${xT}" y1="${pt}" y2="${H-pb}" class="nw"/>`;
+  const xT=pl+(T-t0)/(S.length*60)*(W-pl-pr); a+=`<line x1="${xT}" x2="${xT}" y1="${pt}" y2="${H-pb}" class="nw"/>`;
   a+='</svg>';
   // 2) 必要人数と配置人数
   let m2=0; S.forEach(s=>m2=Math.max(m2,s.need,s.placed)); m2=Math.ceil((m2+2)/5)*5;
@@ -58,8 +59,8 @@ function renderTable(S){
       const hot = ORDER.filter(a=>areaLevel(a,s.needAt)===3).map(a=>AREAS[a].short);
       const why = [...evs, hot.length?`混雑：${hot.join('・')}`:''].filter(Boolean).join(' / ');
       return `<tr class="${s.h===cur?'cur':''} ${d<0?'short':''}" data-slot="${s.h}">
-        <td class="num">${s.h}:${s.h===9?'30':'00'}〜</td>
-        <td class="r num">${s.h===17?'—':num(s.entries)}</td>
+        <td class="num">${fmt(slotRange(s.h)[0])}〜</td>
+        <td class="r num">${VISITOR_HOURS.includes(s.h)?num(s.entries):'—'}</td>
         <td class="r num">${num(s.occMax)}</td>
         <td class="r num">${s.need}</td>
         <td class="c"><span class="step"><button class="btn sq sm" data-dec="${i}" aria-label="${s.h}時台を1人減らす">−</button><b class="num">${s.placed}</b><button class="btn sq sm" data-inc="${i}" aria-label="${s.h}時台を1人増やす">＋</button></span></td>
@@ -99,10 +100,9 @@ document.addEventListener('DOMContentLoaded', ()=>{
   initHeader('staff', render);
   $('#tbl').addEventListener('click', e=>{
     const b = e.target.closest('button');
-    const k = getDay().kubun;
     if(b && (b.dataset.inc||b.dataset.dec)){
       const i = +(b.dataset.inc ?? b.dataset.dec);
-      CFG.staffing[k][i] = Math.max(0, CFG.staffing[k][i] + (b.dataset.inc!=null?1:-1));
+      addPlaced(SLOT_HOURS[i], b.dataset.inc!=null?1:-1);
       save(); render(); return;
     }
     const r = e.target.closest('[data-slot]'); if(r) setT(Math.max(OPEN, +r.dataset.slot*60));
