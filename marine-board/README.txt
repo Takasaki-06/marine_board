@@ -21,6 +21,8 @@
 
 推定の仮定（数字を変えるときはここ）
   平均滞在時間・1人で見られる来館者数・イベント時刻 … 人員配置ページ下の設定欄
+  イベントの期間・曜日ごとの時刻（初期値）           … js/common.js の DEFAULTS.events
+                                                   （体験の時刻は https://marine-world.jp/walletpass/taiken/ を反映）
   エリアの配分比率 w・目安人数 cap               … js/common.js の AREAS
   時間帯別の配置人数（初期値）                     … js/common.js の DEFAULTS.staffing
   マップ上のラベル位置                            … js/map.js の MAPS
