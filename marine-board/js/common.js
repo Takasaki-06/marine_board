@@ -44,6 +44,7 @@ const LV = ['通常','やや混雑','混雑'];
 const DEFAULTS = {
   dwell: 120,      // 平均滞在時間（分）
   perStaff: 100,   // スタッフ1人で見られる来館者数
+  nightRate: .3,   // 夜間営業日の夜の来館（日中の予測合計に対する割合）。過去データがないための仮定
   plan: 'p80',     // 予測日の必要人数をどの水準で計算するか：p50=予測どおり / p80=10日に8日足りる / p90=10日に9日足りる
   // イベントは日付で時刻が変わる。sched の上から順に、最初に当てはまった期間の times を使う
   //   from/to … 'MM-DD'（from>to なら年をまたぐ）
@@ -141,20 +142,31 @@ function fitToHours(E){
 /* ---------- その日の時間帯別入館者数（実績 or 予測） ---------- */
 const BY_DATE = Object.fromEntries(VISITORS.map(r=>[r[0], r]));
 let _dayCache = null;
+// 夜間営業日の夜（17時台〜入館締切）の来館：過去データがないので仮定。
+// 日中の予測合計 × CFG.nightRate を、早い時台ほど多く配る（3時台なら 3:2:1）
+function nightEntries(dayTotal){
+  const hs = []; for(let h=17; h*60<CLOSE-60; h++) if(!VISITOR_HOURS.includes(h)) hs.push(h);
+  if(!hs.length || !CFG.nightRate) return {H:[], E:[]};
+  const w = hs.map((_,i)=>hs.length-i), ws = w.reduce((a,b)=>a+b,0);
+  return {H:hs, E:w.map(x=>Math.round(dayTotal*CFG.nightRate*x/ws))};
+}
 function getDay(){
-  const key = DATE+'|'+KUBUN+'|'+CFG.plan;
+  const key = DATE+'|'+KUBUN+'|'+CFG.plan+'|'+CFG.nightRate;
   if(_dayCache && _dayCache.key===key) return _dayCache;
   let res;
   const rec = BY_DATE[DATE], m = +DATE.slice(5,7);
   if(rec){
     const t = dayType(DATE);
-    res = {kind:'実績', type:t, kubun:kubunOf(t), E:rec[2], basis:'入館ゲートの記録', scale:1};
+    res = {kind:'実績', type:t, kubun:kubunOf(t), H:VISITOR_HOURS, E:rec[2], basis:'入館ゲートの記録', scale:1};
   } else {
     const t = KUBUN || dayType(DATE), c = calibration();
-    const E = fitToHours(predictHours(MODEL, m, t)).map(Math.round);
-    const tot = E.reduce((a,b)=>a+b,0);
-    res = {kind:'予測', type:t, kubun:kubunOf(t), E, lo:tot*c.p10, hi:tot*c.p90, scale:c[CFG.plan],
-      basis:`${m}月の平日平均 ${num(MODEL.base[m])}人 × ${DAY_TYPE_LABEL[t]}の係数 ${MODEL.factor[t].toFixed(2)}`};
+    const Ed = fitToHours(predictHours(MODEL, m, t)).map(Math.round);
+    const nt = nightEntries(Ed.reduce((a,b)=>a+b,0));
+    const E = [...Ed, ...nt.E], tot = E.reduce((a,b)=>a+b,0);
+    const nTot = nt.E.reduce((a,b)=>a+b,0);
+    res = {kind:'予測', type:t, kubun:kubunOf(t), H:[...VISITOR_HOURS, ...nt.H], E, night:nTot, lo:tot*c.p10, hi:tot*c.p90, scale:c[CFG.plan],
+      basis:`${m}月の平日平均 ${num(MODEL.base[m])}人 × ${DAY_TYPE_LABEL[t]}の係数 ${MODEL.factor[t].toFixed(2)}`
+        + (nTot ? `＋夜間 ${num(nTot)}人（仮定：日中の${Math.round(CFG.nightRate*100)}%）` : '')};
   }
   res.key = key; res.total = res.E.reduce((a,b)=>a+b,0);
   return _dayCache = res;
@@ -187,9 +199,9 @@ function todayEvents(){
 // 館内にいる人数：各時台の入館者がその時間内に均等に入り、平均滞在時間だけ館内にいると仮定
 function occ(t){
   if(t<OPEN || t>=CLOSE) return 0;
-  const E = getDay().E, D = CFG.dwell;
+  const g = getDay(), E = g.E, D = CFG.dwell;
   let s = 0;
-  VISITOR_HOURS.forEach((h,i)=>{
+  (g.H || VISITOR_HOURS).forEach((h,i)=>{
     const a = Math.max(h*60, OPEN), b = (h+1)*60;
     const lo = Math.max(a, t-D), hi = Math.min(b, t);
     if(hi>lo) s += E[i]*(hi-lo)/(b-a);
@@ -239,8 +251,8 @@ const slotRange = h => [Math.max(h*60,OPEN), Math.min((h+1)*60,CLOSE)];
 function slotStats(h){
   const [a,b] = slotRange(h); let need=0, occMax=0, needAt=a;
   for(let t=a;t<b;t+=10){ const n=totalNeed(t); if(n>need){need=n;needAt=t} occMax=Math.max(occMax,occ(t)) }
-  const i = VISITOR_HOURS.indexOf(h);
-  return {entries: i>=0 ? getDay().E[i] : 0, occMax, need, needAt, placed: placed(h)};
+  const g = getDay(), i = (g.H || VISITOR_HOURS).indexOf(h);
+  return {entries: i>=0 ? g.E[i] : null, occMax, need, needAt, placed: placed(h)};
 }
 // 配置人数は 9時台を先頭に時刻で引く。保存済みの古い設定（17時台まで）にない時台は最後の値を使う
 const placed = h => { const a = CFG.staffing[getDay().kubun]; return a[h-9] ?? a[a.length-1] };

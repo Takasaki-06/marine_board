@@ -60,7 +60,7 @@ function renderTable(S){
       const why = [...evs, hot.length?`混雑：${hot.join('・')}`:''].filter(Boolean).join(' / ');
       return `<tr class="${s.h===cur?'cur':''} ${d<0?'short':''}" data-slot="${s.h}">
         <td class="num">${fmt(slotRange(s.h)[0])}〜</td>
-        <td class="r num">${VISITOR_HOURS.includes(s.h)?num(s.entries):'—'}</td>
+        <td class="r num">${s.entries!=null?num(s.entries)+(s.h>=17?'<small class="muted">（仮定）</small>':''):'—'}</td>
         <td class="r num">${num(s.occMax)}</td>
         <td class="r num">${s.need}</td>
         <td class="c"><span class="step"><button class="btn sq sm" data-dec="${i}" aria-label="${s.h}時台を1人減らす">−</button><b class="num">${s.placed}</b><button class="btn sq sm" data-inc="${i}" aria-label="${s.h}時台を1人増やす">＋</button></span></td>
@@ -74,6 +74,7 @@ function renderSettings(){
     <div class="set-grid">
       <label>平均滞在時間<span><input type="number" id="dwell" min="30" max="300" step="10" value="${CFG.dwell}"> 分</span></label>
       <label>1人で見られる来館者数<span><input type="number" id="perStaff" min="20" max="400" step="10" value="${CFG.perStaff}"> 人</span></label>
+      <label>夜間営業日の夜の来館（日中の予測に対する割合・仮定）<span><input type="number" id="nightRate" min="0" max="200" step="5" value="${Math.round(CFG.nightRate*100)}"> %</span></label>
       <label>予測日の必要人数の水準<span><select id="plan">
         ${[['p50','予測どおり（中央値）'],['p80','10日に8日足りる（×'+calibration().p80.toFixed(2)+'）'],['p90','10日に9日足りる（×'+calibration().p90.toFixed(2)+'）']].map(([v,l])=>`<option value="${v}" ${CFG.plan===v?'selected':''}>${l}</option>`).join('')}
       </select></span></label>
@@ -111,6 +112,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
     const t = e.target;
     if(t.id==='dwell'||t.id==='perStaff'){ const v=+t.value; if(v>0){ CFG[t.id]=v; invalidate() } }
     if(t.id==='plan'){ CFG.plan=t.value; invalidate() }
+    if(t.id==='nightRate'){ const v=+t.value; if(v>=0){ CFG.nightRate=v/100; invalidate() } }
     if(t.dataset.e!=null && t.value){ const [hh,mm]=t.value.split(':').map(Number); const ts=CFG.events[t.dataset.e].sched[t.dataset.r].times; ts[t.dataset.j]=hh*60+mm; ts.sort((x,y)=>x-y); invalidate() }
     if(t.dataset.ms!=null){ CFG.events[t.dataset.ms].minStaff = Math.max(0,+t.value||0) }
     save(); render();
