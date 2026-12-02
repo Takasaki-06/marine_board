@@ -1,0 +1,207 @@
+/* =========================================================
+   スタッフボード 共通スタイル（機能優先・業務用タブレット想定）
+   ========================================================= */
+:root{
+  --bg:#eef1f4; --panel:#ffffff; --sunk:#f4f6f8; --ink:#16212b; --muted:#5d6b78; --line:#d6dde3; --line2:#e7ecf0;
+  --accent:#1b5e9b; --accent-weak:#e3edf7;
+  --lv1:#2f8a57; --lv2:#d99a1e; --lv3:#d23a2f;
+  --lv1-bg:#e4f3ea; --lv2-bg:#fdf1d8; --lv3-bg:#fbe3e1;
+  --font:"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI","Meiryo",system-ui,sans-serif;
+  --gap:12px;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.45;padding:var(--gap)}
+button{font:inherit;color:inherit;cursor:pointer}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+.muted{color:var(--muted);font-size:13px}
+.r{text-align:right}.c{text-align:center}
+
+.btn{height:36px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel);font-size:14px;font-weight:600}
+.btn:hover{background:var(--sunk)}
+.btn.sq{width:36px;padding:0;font-size:20px;line-height:1}
+.btn.sm{width:30px;height:30px;font-size:17px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px}
+.ab{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:5px;color:#fff;font-weight:700;font-size:15px;flex:none}
+.ab.xs{width:22px;height:22px;font-size:12px;border-radius:4px;vertical-align:-5px}
+.lv1{--lv:var(--lv1);--lvbg:var(--lv1-bg)} .lv2{--lv:var(--lv2);--lvbg:var(--lv2-bg)} .lv3{--lv:var(--lv3);--lvbg:var(--lv3-bg)}
+.sw{display:inline-block;width:12px;height:12px;border-radius:2px;background:var(--lv);vertical-align:-1px;margin-right:4px}
+.badge{padding:3px 10px;border-radius:4px;font-weight:700;font-size:14px;background:var(--lv);color:#fff}
+.badge.lv2{color:#3a2a00}
+
+/* ---------- ヘッダー ---------- */
+.bar{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 12px;display:grid;gap:6px}
+.hd-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.date-nav{display:flex;align-items:center;gap:6px}
+.date-pick{position:relative;font-size:18px;font-weight:700;padding:0 6px;cursor:pointer}
+.date-pick input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.kind{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tag{padding:2px 8px;border-radius:4px;font-size:13px;font-weight:700;background:var(--sunk);border:1px solid var(--line)}
+.tag-real{background:#1f6f43;color:#fff;border-color:#1f6f43}
+.tag-fc{background:#5b4bb0;color:#fff;border-color:#5b4bb0}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.seg button{border:0;background:var(--panel);padding:3px 10px;font-size:13px;font-weight:600}
+.seg button.on{background:var(--accent);color:#fff}
+.tabs{margin-left:auto;display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.tabs a{padding:8px 18px;font-weight:700;font-size:15px;background:var(--panel)}
+.tabs a+a{border-left:1px solid var(--line)}
+.tabs a.on{background:var(--accent);color:#fff}
+.time-row{flex-wrap:nowrap}
+.clock{display:flex;align-items:center;gap:8px;flex:none}
+.clock .t{font-size:34px;font-weight:700;line-height:1;min-width:3.2ch}
+.scrub{position:relative;flex:1;min-width:0;padding-top:2px}
+.spark{display:block;width:100%;height:34px}
+.sp-area{fill:var(--accent-weak);stroke:var(--accent);stroke-width:1.5;vector-effect:non-scaling-stroke}
+.sp-ev{fill:#f3d9b0}
+.sp-now{stroke:var(--ink);stroke-width:2;vector-effect:non-scaling-stroke}
+.scrub input[type=range]{width:100%;margin:2px 0 0;accent-color:var(--accent);height:22px}
+.hours{position:relative;height:16px;font-size:11px;color:var(--muted)}
+.hours span{position:absolute;transform:translateX(-50%)}
+
+/* ---------- 数字の帯 ---------- */
+.kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:var(--gap);margin:var(--gap) 0}
+.k{background:var(--panel);border:1px solid var(--line);border-left:5px solid var(--line);border-radius:8px;padding:8px 12px;min-width:0}
+.k.bad{border-left-color:var(--lv3);background:#fff8f7}
+.kl{font-size:12px;color:var(--muted);font-weight:600}
+.kv{font-size:28px;font-weight:700;line-height:1.2}
+.kv small{font-size:14px;font-weight:600;color:var(--muted)}
+.ks{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.k.bad .ks b{color:var(--lv3)}
+
+/* =========================================================
+   混雑マップ
+   ========================================================= */
+.page-map{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+.page-map .kpi{flex:none}
+.mapview{flex:1;min-height:0;display:grid;grid-template-columns:96px minmax(0,1fr) 340px;gap:var(--gap)}
+.floors{display:flex;flex-direction:column;gap:8px}
+.floors button{flex:1;border:1px solid var(--line);border-radius:8px;background:var(--panel);display:grid;place-items:center;align-content:center;gap:6px;padding:6px}
+.floors button.on{border:3px solid var(--accent);background:var(--accent-weak)}
+.fl{font-size:28px;font-weight:700;line-height:1}
+.fc{display:grid;gap:3px;justify-items:center}
+.fc i{font-style:normal;font-size:12px;font-weight:700;padding:1px 6px;border-radius:3px;background:var(--lvbg);color:var(--lv);white-space:nowrap}
+.fc i.lv1{--lv:var(--lv1);--lvbg:var(--lv1-bg)} .fc i.lv2{--lv:#9a6a00;--lvbg:var(--lv2-bg)} .fc i.lv3{--lv:var(--lv3);--lvbg:var(--lv3-bg)}
+
+.stage{min-width:0;min-height:0;display:grid;grid-template-rows:1fr auto;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px}
+.mapbox{min-height:0;container-type:size;display:grid;place-items:center}
+.map{position:relative;container-type:inline-size;aspect-ratio:var(--ar,1.5);width:min(100cqw, 100cqh * var(--ar,1.5));background:#fff}
+.map img{display:block;width:100%;height:100%;user-select:none;-webkit-user-drag:none;opacity:.9}
+.halo{position:absolute;aspect-ratio:1;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;
+  background:radial-gradient(circle,var(--lv) 0%,color-mix(in srgb,var(--lv) 50%,transparent) 35%,transparent 68%);opacity:.42;mix-blend-mode:multiply}
+.chip{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;gap:.35em;font-size:clamp(11px,1.9cqw,20px);
+  padding:.22em .5em .22em .25em;border-radius:5px;border:2px solid var(--lv);background:#fff;color:var(--ink);font-weight:700;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.chip .ab{width:1.5em;height:1.5em;font-size:.8em}
+.chip .cl{background:var(--lv);color:#fff;padding:0 .35em;border-radius:3px;font-size:.8em}
+.chip.lv2 .cl{color:#3a2a00}
+.chip.sel{outline:3px solid var(--ink);outline-offset:1px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;align-items:center}
+
+.side{min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr);gap:var(--gap)}
+#detail{padding:10px 12px;display:grid;gap:8px}
+.dh{display:flex;align-items:center;gap:10px}
+.dh .badge{margin-left:auto}
+.dn{font-size:17px;font-weight:700;line-height:1.2}
+.dg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;border-top:1px solid var(--line2);padding-top:8px}
+.dv{font-size:24px;font-weight:700;line-height:1.15}
+.dv small{font-size:13px;color:var(--muted)}
+.achart{width:100%;height:auto;display:block}
+.achart .z3{fill:var(--lv3-bg)} .achart .z2{fill:var(--lv2-bg)}
+.achart .ln{fill:none;stroke:var(--accent);stroke-width:2}
+.achart .nw{stroke:var(--ink);stroke-width:1.5;stroke-dasharray:3 2}
+.achart .dt{fill:var(--ink)}
+.achart .tx{font-size:10px;fill:var(--muted)}
+.evs{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px}
+.evs .past{color:var(--muted);text-decoration:line-through}
+.list{overflow:auto}
+.list table{width:100%;border-collapse:collapse;font-size:14px}
+.list th{position:sticky;top:0;background:var(--sunk);font-size:12px;color:var(--muted);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+.list th.r{text-align:right}
+.list td{padding:5px 8px;border-bottom:1px solid var(--line2);white-space:nowrap}
+.list tr{cursor:pointer}
+.list tbody tr:hover{background:var(--sunk)}
+.list tr.sel{background:var(--accent-weak)}
+.list td .meter{display:inline-block;width:64px;height:8px;background:var(--line2);border-radius:2px;vertical-align:middle;overflow:hidden}
+.list td .meter i{display:block;height:100%;background:var(--lv)}
+.pct{display:inline-block;width:3.2em;text-align:right;font-size:13px}
+
+/* =========================================================
+   人員配置
+   ========================================================= */
+.page-staff{display:grid;gap:var(--gap);align-content:start}
+.page-staff .kpi{margin:0}
+#charts{padding:10px 12px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.ch-h{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;font-size:13px}
+.ch-h b{font-size:14px}
+.lg{display:flex;gap:10px;flex-wrap:wrap;color:var(--muted);align-items:center}
+.lg .sw{margin-right:2px}
+.chart{width:100%;height:auto;display:block}
+.chart .grid{stroke:var(--line2)}
+.chart .tx{font-size:11px;fill:var(--muted)}
+.chart .nw{stroke:var(--ink);stroke-width:1.5;stroke-dasharray:4 3}
+.b-in{fill:#b8c6d3;background:#b8c6d3}
+.l-occ{fill:none;stroke:var(--accent);stroke-width:2.5;background:var(--accent)}
+.b-pl{fill:#7d9bb8;background:#7d9bb8}
+.b-short{fill:var(--lv3);background:var(--lv3)}
+.l-need{stroke:var(--ink);stroke-width:3;background:var(--ink)}
+.lg .l-occ,.lg .l-need{height:3px;vertical-align:3px}
+
+.tblwrap{overflow-x:auto}
+.tblwrap table{width:100%;border-collapse:collapse;min-width:760px}
+.tblwrap th{background:var(--sunk);font-size:12px;color:var(--muted);text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);line-height:1.2}
+.tblwrap th.r{text-align:right}.tblwrap th.c{text-align:center}
+.tblwrap td{padding:6px 10px;border-bottom:1px solid var(--line2);font-size:15px}
+.tblwrap tbody tr{cursor:pointer}
+.tblwrap tbody tr:hover{background:var(--sunk)}
+.tblwrap tr.cur td:first-child{box-shadow:inset 4px 0 0 var(--accent);font-weight:700}
+.tblwrap tr.short{background:#fff6f5}
+.tblwrap tr.short .diff{color:var(--lv3);font-weight:700}
+.diff{font-size:17px}
+.step{display:inline-flex;align-items:center;gap:8px}
+.step b{min-width:2ch;text-align:center;font-size:17px}
+.why{font-size:13px;color:var(--ink)}
+
+details.panel{padding:0}
+details summary{padding:10px 12px;font-weight:700;cursor:pointer}
+#settings{padding:0 12px 12px;display:grid;gap:12px}
+.set-grid{display:flex;gap:24px;flex-wrap:wrap}
+.set-grid label{display:grid;gap:4px;font-size:13px;color:var(--muted);font-weight:600}
+.set-grid span{color:var(--ink);font-size:14px}
+input[type=number],input[type=time]{font:inherit;font-variant-numeric:tabular-nums;padding:5px 8px;border:1px solid var(--line);border-radius:5px;background:var(--panel)}
+input[type=number]{width:80px}
+input.sm{width:56px}
+.evt{width:100%;border-collapse:collapse;font-size:14px}
+.evt th{text-align:left;font-size:12px;color:var(--muted);padding:6px 8px;border-bottom:1px solid var(--line)}
+.evt th.r{text-align:right}
+.evt td{padding:6px 8px;border-bottom:1px solid var(--line2)}
+.evt .times{display:flex;gap:6px;flex-wrap:wrap}
+.set-foot{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.note{font-size:12px;color:var(--muted);margin:0}
+
+/* ---------- 狭い画面 ---------- */
+@media (max-width:1180px){
+  .mapview{grid-template-columns:84px minmax(0,1fr)}
+  .side{grid-column:1/-1;grid-template-columns:1fr 1fr;grid-template-rows:auto}
+  .page-map{height:auto;overflow:visible}
+  .mapbox{container-type:normal}
+  .map{width:100%}
+  .stage{min-height:0}
+}
+@media (max-width:900px){
+  #charts{grid-template-columns:1fr}
+  .tabs{margin-left:0}
+}
+@media (max-width:700px){
+  .mapview{grid-template-columns:1fr}
+  .floors{flex-direction:row}
+  .floors button{min-height:64px}
+  .side{grid-template-columns:1fr}
+  .time-row{flex-wrap:wrap}
+}
+
+/* 日の種類・予測の幅 */
+.dtype{font:inherit;font-size:13px;font-weight:700;padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+.tot{font-weight:700;font-size:14px}
+.tot small{font-weight:600;color:var(--muted);font-size:13px}
+.set-grid select{font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:5px;background:var(--panel)}

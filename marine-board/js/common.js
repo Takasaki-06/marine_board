@@ -1,0 +1,224 @@
+/* =========================================================
+   共通：設定・推定モデル・保存・ヘッダー
+   index.html（混雑マップ）と staff.html（人員配置）の両方で読み込む
+   入館者数は js/data-visitors.js（Excel から自動生成）を使う
+   ========================================================= */
+
+/* ---------- 営業時間 ---------- */
+const OPEN = 570, CLOSE = 1050;            // 9:30〜17:30（分）
+const SLOT_HOURS = [9,10,11,12,13,14,15,16,17];   // 人員配置の時間帯（17時台は17:00〜17:30）
+
+/* ---------- エリア（w=基本の配分比率、cap=快適に過ごせる目安人数：どちらも仮定） ---------- */
+const AREAS = {
+  S:  {n:'S', name:'ショープール',         short:'ショー',   c:'#c8553d', w:.10, cap:600},
+  A1: {n:'1', name:'九州の近海',           short:'近海',     c:'#1478b4', w:.14, cap:300},
+  A2: {n:'2', name:'九州水の森',           short:'水の森',   c:'#2a6b5a', w:.06, cap:150},
+  A3: {n:'3', name:'外洋大水槽',           short:'大水槽',   c:'#b07810', w:.18, cap:400},
+  A4: {n:'4', name:'かいじゅうアイランド',   short:'アイランド', c:'#a34a78', w:.14, cap:350},
+  A5: {n:'5', name:'九州の深海',           short:'深海',     c:'#5a4a8a', w:.05, cap:120},
+  A6: {n:'6', name:'福岡の身近なイルカ',     short:'イルカ',   c:'#1d3f7a', w:.06, cap:150},
+  A7: {n:'7', name:'九州のクラゲ',         short:'クラゲ',   c:'#1a8a96', w:.09, cap:220},
+  A8: {n:'8', name:'奄美の海と森',         short:'奄美',     c:'#b4501c', w:.07, cap:180},
+  A9: {n:'9', name:'うみのたね',           short:'うみのたね', c:'#2a7fb0', w:.06, cap:150},
+  A10:{n:'10',name:'九州の水鳥',           short:'水鳥',     c:'#4f7f4a', w:.03, cap:80},
+};
+const ORDER = ['S','A1','A2','A3','A4','A5','A6','A7','A8','A9','A10'];
+const LV = ['通常','やや混雑','混雑'];
+
+/* ---------- 初期値（仮） ---------- */
+const DEFAULTS = {
+  dwell: 120,      // 平均滞在時間（分）
+  perStaff: 100,   // スタッフ1人で見られる来館者数
+  plan: 'p80',     // 予測日の必要人数をどの水準で計算するか：p50=予測どおり / p80=10日に8日足りる / p90=10日に9日足りる
+  events: [
+    {name:'イルカ・アシカショー',   area:'S',  times:[630,720,840,960], dur:25, boost:.35, minStaff:4},
+    {name:'ペンギン餌やり',       area:'A4', times:[660,900],         dur:15, boost:.06, minStaff:2},
+    {name:'アシカ・アザラシ餌やり', area:'A4', times:[780,930],         dur:15, boost:.06, minStaff:2},
+    {name:'大水槽ダイバー餌付け',   area:'A3', times:[690,870],         dur:20, boost:.05, minStaff:0},
+  ],
+  // 時間帯別の配置人数（9時台〜17時台）。先方から提供される値に置き換える
+  staffing: {
+    '平日':[12,16,16,16,16,16,16,13,10],
+    '休日':[14,22,24,24,24,24,20,16,12],
+  },
+};
+
+/* ---------- 保存（2ページで共有） ---------- */
+const KEY = 'marine-board-v3';
+const _s = (()=>{ try{ return JSON.parse(localStorage.getItem(KEY)) || {} }catch(e){ return {} } })();
+let CFG   = Object.assign(structuredClone(DEFAULTS), _s.cfg || {});
+let DATE  = _s.date  || todayStr();
+let KUBUN = _s.dtype || null;          // 予測日の日の種類を手動で変えたとき（'平日'/'土'/'日'/'祝日'/'特別'）
+let T     = _s.T ?? 720;
+let FLOOR = _s.floor || '2F';
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify({cfg:CFG,date:DATE,dtype:KUBUN,T,floor:FLOOR})) }catch(e){} }
+function resetCfg(){ CFG = structuredClone(DEFAULTS); save() }
+
+/* ---------- 日付 ---------- */
+function todayStr(){ const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}` }
+const WD = ['日','月','火','水','木','金','土'];
+const dateObj = s => { const [y,m,d]=s.split('-').map(Number); return new Date(y,m-1,d) };
+function addDays(s,n){ const d=dateObj(s); d.setDate(d.getDate()+n); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}` }
+const dateLabel = s => { const d=dateObj(s); return `${d.getMonth()+1}/${d.getDate()}(${WD[d.getDay()]})` };
+
+/* ---------- その日の時間帯別入館者数（実績 or 予測） ---------- */
+const BY_DATE = Object.fromEntries(VISITORS.map(r=>[r[0], r]));
+let _dayCache = null;
+function getDay(){
+  const key = DATE+'|'+KUBUN+'|'+CFG.plan;
+  if(_dayCache && _dayCache.key===key) return _dayCache;
+  let res;
+  const rec = BY_DATE[DATE], m = +DATE.slice(5,7);
+  if(rec){
+    const t = dayType(DATE);
+    res = {kind:'実績', type:t, kubun:kubunOf(t), E:rec[2], basis:'入館ゲートの記録', scale:1};
+  } else {
+    const t = KUBUN || dayType(DATE), c = calibration();
+    const E = predictHours(MODEL, m, t).map(Math.round);
+    const tot = E.reduce((a,b)=>a+b,0);
+    res = {kind:'予測', type:t, kubun:kubunOf(t), E, lo:tot*c.p10, hi:tot*c.p90, scale:c[CFG.plan],
+      basis:`${m}月の平日平均 ${num(MODEL.base[m])}人 × ${DAY_TYPE_LABEL[t]}の係数 ${MODEL.factor[t].toFixed(2)}`};
+  }
+  res.key = key; res.total = res.E.reduce((a,b)=>a+b,0);
+  return _dayCache = res;
+}
+const invalidate = ()=>{ _dayCache=null; _peakCache=null };
+
+/* ---------- 推定モデル ---------- */
+// 館内にいる人数：各時台の入館者がその時間内に均等に入り、平均滞在時間だけ館内にいると仮定
+function occ(t){
+  if(t<OPEN || t>=CLOSE) return 0;
+  const E = getDay().E, D = CFG.dwell;
+  let s = 0;
+  VISITOR_HOURS.forEach((h,i)=>{
+    const a = Math.max(h*60, OPEN), b = (h+1)*60;
+    const lo = Math.max(a, t-D), hi = Math.min(b, t);
+    if(hi>lo) s += E[i]*(hi-lo)/(b-a);
+  });
+  return s;
+}
+// イベントの影響（開始20分前から高まり、終了15分後に戻る）0〜1
+function evFactor(t, st, dur){
+  const end = st+dur;
+  if(t>=st-20 && t<st) return (t-(st-20))/20;
+  if(t>=st && t<=end) return 1;
+  if(t>end && t<=end+15) return 1-(t-end)/15;
+  return 0;
+}
+function shares(t){
+  const w = {}; ORDER.forEach(a=>w[a]=AREAS[a].w);
+  for(const e of CFG.events) for(const st of e.times) w[e.area] += e.boost*evFactor(t,st,e.dur);
+  const sum = ORDER.reduce((s,a)=>s+w[a],0);
+  ORDER.forEach(a=>w[a]/=sum);
+  return w;
+}
+function areaPeople(a,t=T){ return occ(t)*shares(t)[a] }
+const areaRatio = (a,t=T) => areaPeople(a,t)/AREAS[a].cap;
+const levelOf = r => r<.6 ? 1 : r<.9 ? 2 : 3;
+const areaLevel = (a,t=T) => levelOf(areaRatio(a,t));
+// 予測日は「多めの側」の人数（getDay().scale 倍）で必要人数を計算する
+function areaNeed(a,t=T){
+  let n = Math.max(1, Math.ceil(areaPeople(a,t)*getDay().scale/CFG.perStaff));
+  for(const e of CFG.events) if(e.area===a) for(const st of e.times) if(evFactor(t,st,e.dur)>=.5) n = Math.max(n, e.minStaff);
+  return n;
+}
+const totalNeed = (t=T) => ORDER.reduce((s,a)=>s+areaNeed(a,t),0);
+const slotOf = t => Math.min(17, Math.floor(t/60));
+const slotRange = h => [Math.max(h*60,OPEN), Math.min((h+1)*60,CLOSE)];
+function slotStats(h){
+  const [a,b] = slotRange(h); let need=0, occMax=0, needAt=a;
+  for(let t=a;t<b;t+=10){ const n=totalNeed(t); if(n>need){need=n;needAt=t} occMax=Math.max(occMax,occ(t)) }
+  const i = VISITOR_HOURS.indexOf(h);
+  return {entries: i>=0 ? getDay().E[i] : 0, occMax, need, needAt, placed: placed(h)};
+}
+const placed = h => CFG.staffing[getDay().kubun][SLOT_HOURS.indexOf(h)];
+let _peakCache=null;
+function peak(){
+  if(_peakCache) return _peakCache;
+  let best={t:OPEN,v:0}; for(let t=OPEN;t<CLOSE;t+=10){ const v=occ(t); if(v>best.v) best={t,v} }
+  return _peakCache=best;
+}
+
+/* ---------- 表示ヘルパー ---------- */
+const $ = s => document.querySelector(s);
+const fmt = m => `${Math.floor(m/60)}:${String(m%60).padStart(2,'0')}`;
+const hhmm = m => `${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).padStart(2,'0')}`;
+const num = v => Math.round(v).toLocaleString('ja-JP');
+const ab = (a,cls='ab') => `<span class="${cls}" style="background:${AREAS[a].c}">${AREAS[a].n}</span>`;
+function nextEvents(t=T, n=3){
+  const list=[]; for(const e of CFG.events) for(const st of e.times) if(st+e.dur>=t) list.push({st,e});
+  return list.sort((x,y)=>x.st-y.st).slice(0,n);
+}
+
+/* ---------- 共通ヘッダー ---------- */
+function headerHTML(page){
+  return `
+  <div class="hd-row">
+    <div class="date-nav">
+      <button class="btn sq" id="prevDay" aria-label="前日">‹</button>
+      <label class="date-pick"><span id="dateLabel" class="num"></span><input type="date" id="dateIn" aria-label="日付"></label>
+      <button class="btn sq" id="nextDay" aria-label="翌日">›</button>
+      <button class="btn" id="todayBtn">今日</button>
+    </div>
+    <div class="kind" id="kind"></div>
+    <nav class="tabs">
+      <a href="index.html" class="${page==='map'?'on':''}">混雑マップ</a>
+      <a href="staff.html" class="${page==='staff'?'on':''}">人員配置</a>
+    </nav>
+  </div>
+  <div class="hd-row time-row">
+    <div class="clock"><span class="t num" id="clk"></span><button class="btn" id="nowBtn">現在時刻</button></div>
+    <div class="scrub">
+      <svg class="spark" id="spark" preserveAspectRatio="none" aria-hidden="true"></svg>
+      <input type="range" id="time" min="${OPEN}" max="${CLOSE-10}" step="10" aria-label="時刻">
+      <div class="hours num">${[10,11,12,13,14,15,16,17].map(x=>`<span style="left:${(x*60-OPEN)/(CLOSE-10-OPEN)*100}%">${x}時</span>`).join('')}</div>
+    </div>
+  </div>`;
+}
+function renderHeader(){
+  const d = getDay();
+  $('#dateLabel').textContent = `${DATE.slice(0,4)}年 ${dateLabel(DATE)}`;
+  $('#dateIn').value = DATE;
+  $('#kind').innerHTML = `
+    <span class="tag ${d.kind==='実績'?'tag-real':'tag-fc'}">${d.kind}</span>
+    ${d.kind==='予測'
+      ? `<select id="dtype" class="dtype" aria-label="日の種類">${DAY_TYPES.map(t=>`<option value="${t}" ${t===d.type?'selected':''}>${DAY_TYPE_LABEL[t]}${t===dayType(DATE)?'':'（手動）'}</option>`).join('')}</select>`
+      : `<span class="tag">${DAY_TYPE_LABEL[d.type]}</span>`}
+    <span class="tot num">入館 ${num(d.total)}人${d.kind==='予測'?`<small>（${num(d.lo)}〜${num(d.hi)}人）</small>`:''}</span>
+    <span class="muted">${d.basis}</span>`;
+  $('#clk').textContent = fmt(T);
+  $('#time').value = T;
+  // スライダーの背景に館内推定人数の推移を描く
+  const W=1000,H=40, xs=t=>(t-OPEN)/(CLOSE-10-OPEN)*W, pk=Math.max(peak().v,1);
+  let p=`M0,${H}`; for(let t=OPEN;t<CLOSE;t+=10) p+=` L${xs(t).toFixed(1)},${(H-occ(t)/pk*(H-4)).toFixed(1)}`; p+=` L${W},${H} Z`;
+  let ev=''; for(const e of CFG.events) for(const st of e.times) ev+=`<rect x="${xs(st)}" y="0" width="${Math.max(2,e.dur/(CLOSE-10-OPEN)*W)}" height="${H}" class="sp-ev"/>`;
+  $('#spark').setAttribute('viewBox',`0 0 ${W} ${H}`);
+  $('#spark').innerHTML = `${ev}<path d="${p}" class="sp-area"/><line x1="${xs(T)}" x2="${xs(T)}" y1="0" y2="${H}" class="sp-now"/>`;
+}
+let _render = ()=>{};
+function setT(t){ T=Math.max(OPEN,Math.min(CLOSE-10,t)); save(); _render() }
+function setDate(s){ if(!s) return; DATE=s; KUBUN=null; invalidate(); save(); _render() }
+function nowMin(){ const d=new Date(); return d.getHours()*60+Math.floor(d.getMinutes()/10)*10 }
+function initHeader(page, render){
+  _render = render;
+  const bar = $('#bar');
+  bar.innerHTML = headerHTML(page);
+  bar.addEventListener('input', e=>{ if(e.target.id==='time') setT(+e.target.value) });
+  bar.addEventListener('change', e=>{ if(e.target.id==='dateIn') setDate(e.target.value);
+    if(e.target.id==='dtype'){ KUBUN = e.target.value===dayType(DATE) ? null : e.target.value; invalidate(); save(); _render() } });
+  bar.addEventListener('click', e=>{
+    const b = e.target.closest('button'); if(!b) return;
+    if(b.id==='prevDay') setDate(addDays(DATE,-1));
+    if(b.id==='nextDay') setDate(addDays(DATE,1));
+    if(b.id==='todayBtn') setDate(todayStr());
+    if(b.id==='nowBtn'){ setDate(todayStr()); const n=nowMin(); setT(n>=OPEN&&n<CLOSE ? n : 720) }
+  });
+  // 最初に開いたときだけ今日・現在時刻に合わせる
+  let first=true; try{ first=!sessionStorage.getItem('mb3'); sessionStorage.setItem('mb3','1') }catch(e){}
+  if(first){ DATE=todayStr(); KUBUN=null; const n=nowMin(); if(n>=OPEN&&n<CLOSE) T=n; save() }
+  document.addEventListener('keydown', e=>{
+    if(e.target.tagName==='INPUT') return;
+    if(e.key==='ArrowRight') setT(T+10);
+    if(e.key==='ArrowLeft')  setT(T-10);
+  });
+}

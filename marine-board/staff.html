@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>人員配置｜しろわに水族館 スタッフボード</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body class="page-staff">
+  <header class="bar" id="bar"></header>
+  <section class="kpi" id="summary" aria-label="本日の人員"></section>
+  <section class="panel" id="charts" aria-label="グラフ"></section>
+  <section class="panel tblwrap" id="tbl" aria-label="時間帯別の人員"></section>
+  <details class="panel" open>
+    <summary>推定の設定・イベント時刻</summary>
+    <div id="settings"></div>
+  </details>
+  <p class="note">
+    入館者数はゲート記録。予測日は「その月の平日平均 × 日の種類（平日・土・日・祝日・お盆/年末年始）の係数」で予測し、予測日の必要人数は設定した水準（初期値：10日に8日足りる水準）の人数で計算しています。館内の推定人数は「平均滞在時間」の仮定から、エリア別の人数は配分比率の仮定から計算しています。
+    必要人数＝各エリアで「推定人数 ÷ 1人で見られる来館者数」（最低1人、イベント中は最低人員）の合計。配置人数の初期値は仮の値です。
+  </p>
+  <script src="js/data-visitors.js"></script>
+  <script src="js/forecast.js"></script>
+  <script src="js/common.js"></script>
+  <script src="js/staff.js"></script>
+</body>
+</html>

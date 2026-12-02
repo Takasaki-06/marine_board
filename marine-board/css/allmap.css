@@ -1,0 +1,32 @@
+/* 混雑マップ（3フロア一覧）用。style.css の後に読み込む */
+.page-allmap{display:grid;gap:var(--gap);align-content:start}
+.page-allmap .kpi{margin:0;grid-template-columns:repeat(4,minmax(0,1fr))}
+
+/* フロアごとのカード（3F・2F・1F を横並び） */
+.a-floors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap);align-items:start}
+.a-card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px;min-width:0}
+.fh{display:flex;align-items:center;gap:10px;font-size:14px;margin-bottom:6px;flex-wrap:wrap}
+.fh b{font-size:24px;line-height:1}
+.fh i{font-style:normal;font-size:12px;font-weight:700;padding:1px 7px;border-radius:3px}
+.pill1{background:var(--lv1-bg);color:var(--lv1)} .pill2{background:var(--lv2-bg);color:#8a5d00} .pill3{background:var(--lv3-bg);color:var(--lv3)}
+.page-allmap .map{width:100%;border-radius:4px;overflow:hidden}
+.page-allmap .chip{font-size:clamp(10px,3.3cqw,17px);gap:.25em;padding:.15em .4em .15em .2em;cursor:pointer}
+.chip.sel{outline:3px solid var(--ink);outline-offset:1px}
+
+/* エリア一覧（混んでいる順） */
+.a-strip{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:6px}
+.a-cell{background:var(--panel);border:1px solid var(--line);border-top:5px solid var(--lv);border-radius:6px;padding:6px 8px;font-size:13px;
+  min-width:0;white-space:nowrap;overflow:hidden;text-align:left;cursor:pointer}
+.a-cell:hover{border-color:var(--accent);border-top-color:var(--lv)}
+.a-cell.lv3{background:#fff7f6}
+.a-cell.sel{outline:3px solid var(--ink);outline-offset:1px}
+.big2{font-size:20px;font-weight:700;line-height:1.2}
+.big2 small{font-size:12px;color:var(--muted)}
+.a-legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;align-items:center}
+
+@media (max-width:1250px){ .a-strip{grid-template-columns:repeat(6,minmax(0,1fr))} }
+@media (max-width:1000px){
+  .a-floors{grid-template-columns:1fr}
+  .page-allmap .kpi{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .a-strip{grid-template-columns:repeat(auto-fill,minmax(120px,1fr))}
+}
