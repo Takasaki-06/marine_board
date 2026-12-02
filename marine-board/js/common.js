@@ -61,7 +61,7 @@ const _s = (()=>{ try{ return JSON.parse(localStorage.getItem(KEY)) || {} }catch
 if(_s.cfg && Array.isArray(_s.cfg.events) && !_s.cfg.events.every(e=>Array.isArray(e.sched))) delete _s.cfg.events;
 let CFG   = Object.assign(structuredClone(DEFAULTS), _s.cfg || {});
 let DATE  = _s.date  || todayStr();
-let KUBUN = _s.dtype || null;          // 予測日の日の種類を手動で変えたとき（'平日'/'土'/'日'/'祝日'/'特別'）
+let KUBUN = _s.dtype || null;          // 予測日の日の種類を手動で変えたとき（'平日'/'冬休み'/'土'/'日'/'祝日'/'特別'）
 let T     = _s.T ?? 720;
 let FLOOR = _s.floor || '2F';
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify({cfg:CFG,date:DATE,dtype:KUBUN,T,floor:FLOOR})) }catch(e){} }
