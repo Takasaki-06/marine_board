@@ -80,7 +80,7 @@ function renderSettings(){
     <table class="evt"><thead><tr><th>イベント</th><th>エリア</th><th>時刻（${dateLabel(DATE)}）</th><th class="r">所要</th><th class="r">最低人員</th></tr></thead><tbody>
     ${CFG.events.map((e,i)=>{ const r=ruleIndex(e), R=e.sched[r];
       return `<tr><td>${e.name}</td><td>${ab(e.area,'ab xs')} ${AREAS[e.area].short}</td>
-      <td class="times">${R ? R.times.map((t,j)=>`<input type="time" id="ev-${i}-${j}" value="${hhmm(t)}" data-e="${i}" data-r="${r}" data-j="${j}">`).join('')+` <small class="muted">${ruleLabel(R)}</small>`
+      <td class="times">${R && R.times.length ? R.times.map((t,j)=>`<input type="time" id="ev-${i}-${j}" value="${hhmm(t)}" data-e="${i}" data-r="${r}" data-j="${j}">`).join('')+` <small class="muted">${ruleLabel(R)}</small>`
                             : `<span class="muted">この日はなし</span>`}</td>
       <td class="r num">${e.dur}分</td><td class="r"><input type="number" class="sm" id="ms-${i}" data-ms="${i}" min="0" max="10" value="${e.minStaff}"> 人</td></tr>`}).join('')}
     </tbody></table>

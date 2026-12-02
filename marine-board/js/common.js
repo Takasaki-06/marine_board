@@ -31,11 +31,45 @@ const DEFAULTS = {
   perStaff: 100,   // スタッフ1人で見られる来館者数
   plan: 'p80',     // 予測日の必要人数をどの水準で計算するか：p50=予測どおり / p80=10日に8日足りる / p90=10日に9日足りる
   // イベントは日付で時刻が変わる。sched の上から順に、最初に当てはまった期間の times を使う
-  //   from/to … 'MM-DD'（from>to なら年をまたぐ）  days … 'all'=毎日 / '土日祝' / '休日'=土日祝＋冬休み(12/24〜1/6)は毎日
+  //   from/to … 'MM-DD'（from>to なら年をまたぐ）
+  //   days … 'all'=毎日 / '土日祝' / '平日'=土日祝以外 / '休日'=土日祝＋冬休み(12/24〜1/6)は毎日
+  //   times が空の期間は「その日はなし」（下の期間に進まない）
+  // ショーの時刻は https://marine-world.jp/show_schedule/ （2026-12-02 時点。10/1〜1/11 分のみ掲載）
+  //   12/24・25 はクリスマスナイト、12/26〜1/4 は曜日に関係なく土日祝②の時刻。17:30 以降の夜のショーはアプリの営業時間外なので省略
   // 体験の時刻は https://marine-world.jp/walletpass/taiken/ （2026-12-02 時点）による
+  eventsVer: 2,    // イベントの初期値を変えたら上げる（古い保存設定を捨てる）
   events: [
-    {name:'イルカ・アシカショー', area:'S', dur:25, boost:.35, minStaff:4,    // 時刻は仮（参照ページに記載なし）
-      sched:[{from:'01-01', to:'12-31', days:'all', times:[630,720,840,960]}]},
+    {name:'イルカ・アシカショー', area:'S', dur:30, boost:.35, minStaff:4,     // ショープール
+      sched:[{from:'12-01', to:'01-11', days:'all',  times:[690,810,900]},
+             {from:'10-01', to:'11-30', days:'平日', times:[660,810,930]},
+             {from:'10-01', to:'11-30', days:'土日祝', times:[660,750,840,930]},
+             {from:'01-01', to:'12-31', days:'all',  times:[630,720,840,960]}]},   // 掲載期間外は仮
+    {name:'イルカショー（クリスマスナイト）', area:'S', dur:20, boost:.35, minStaff:4,
+      sched:[{from:'12-24', to:'12-25', days:'all', times:[1020]}]},
+    {name:'外洋大水槽ショー', area:'A3', dur:10, boost:.05, minStaff:0,        // いわしのじかん／もぐもぐタイム／イワシタイフーン
+      sched:[{from:'12-01', to:'01-11', days:'all',  times:[675,780,870]},
+             {from:'10-01', to:'11-30', days:'平日', times:[705,780,900]},
+             {from:'10-01', to:'11-30', days:'土日祝', times:[675,765,855]}]},
+    {name:'GOGOアザラシ', area:'A4', dur:10, boost:.04, minStaff:1,           // アイランドステージ
+      sched:[{from:'12-01', to:'01-11', days:'all', times:[650]},
+             {from:'10-01', to:'11-30', days:'all', times:[640]}]},
+    {name:'ペンギンパレード', area:'A4', dur:10, boost:.06, minStaff:2,
+      sched:[{from:'12-01', to:'01-11', days:'all',  times:[765]},
+             {from:'10-01', to:'11-30', days:'平日', times:[740]},
+             {from:'10-01', to:'11-30', days:'土日祝', times:[710]}]},
+    {name:'アイランドトーク', area:'A4', dur:10, boost:.03, minStaff:1,         // イルカプール
+      sched:[{from:'12-24', to:'01-04', days:'all',  times:[885]},
+             {from:'12-01', to:'01-11', days:'平日', times:[750]},
+             {from:'12-01', to:'01-11', days:'土日祝', times:[885]},
+             {from:'10-01', to:'11-30', days:'平日', times:[760]},
+             {from:'10-01', to:'11-30', days:'土日祝', times:[900]}]},
+    {name:'スナメリトーク', area:'A6', dur:10, boost:.03, minStaff:1,           // 1階スナメリプール・平日のみ
+      sched:[{from:'12-24', to:'01-04', days:'all',  times:[]},
+             {from:'12-01', to:'01-11', days:'平日', times:[850]},
+             {from:'10-01', to:'11-30', days:'平日', times:[870]}]},
+    {name:'おやすみペンギン', area:'A4', dur:5, boost:.02, minStaff:1,
+      sched:[{from:'12-01', to:'01-11', days:'all', times:[940]},
+             {from:'10-01', to:'11-30', days:'all', times:[970]}]},
     {name:'エサやり体験「パクパクイルカ」', area:'A4', dur:15, boost:.04, minStaff:2,   // イルカプール・1皿1,000円
       sched:[{from:'10-01', to:'11-30', days:'休日', times:[750]},
              {from:'12-01', to:'01-11', days:'休日', times:[800]}]},
@@ -57,8 +91,8 @@ const DEFAULTS = {
 /* ---------- 保存（2ページで共有） ---------- */
 const KEY = 'marine-board-v3';
 const _s = (()=>{ try{ return JSON.parse(localStorage.getItem(KEY)) || {} }catch(e){ return {} } })();
-// 旧形式（times を直接持つ）のイベント設定が保存されていたら捨てて初期値を使う
-if(_s.cfg && Array.isArray(_s.cfg.events) && !_s.cfg.events.every(e=>Array.isArray(e.sched))) delete _s.cfg.events;
+// イベントの初期値が変わった（eventsVer が違う）ときは、保存されたイベント設定を捨てて初期値を使う
+if(_s.cfg && _s.cfg.eventsVer !== DEFAULTS.eventsVer){ delete _s.cfg.events; delete _s.cfg.eventsVer }
 let CFG   = Object.assign(structuredClone(DEFAULTS), _s.cfg || {});
 let DATE  = _s.date  || todayStr();
 let KUBUN = _s.dtype || null;          // 予測日の日の種類を手動で変えたとき（'平日'/'冬休み'/'土'/'日'/'祝日'/'特別'）
@@ -100,12 +134,12 @@ const invalidate = ()=>{ _dayCache=null; _peakCache=null; _evCache=null };
 /* ---------- その日のイベント時刻 ---------- */
 const WINTER = ['12-24','01-06'];
 const inMD = (md,from,to) => from<=to ? (md>=from && md<=to) : (md>=from || md<=to);
-const DAYS_LABEL = {all:'毎日', 土日祝:'土日祝', 休日:'土日祝・冬休み毎日'};
+const DAYS_LABEL = {all:'毎日', 土日祝:'土日祝', 平日:'平日', 休日:'土日祝・冬休み毎日'};
 function ruleIndex(e, s=DATE){
   const md = s.slice(5), t = (s===DATE && KUBUN) || dayType(s);
   const off = t==='土' || t==='日' || t==='祝日';
   return e.sched.findIndex(r => inMD(md, r.from, r.to) &&
-    (r.days==='all' || (r.days==='土日祝' && off) || (r.days==='休日' && (off || inMD(md, ...WINTER)))));
+    (r.days==='all' || (r.days==='土日祝' && off) || (r.days==='平日' && !off) ||(r.days==='休日' && (off || inMD(md, ...WINTER)))));
 }
 const ruleLabel = r => { const f=x=>x.split('-').map(Number).join('/'); return `${f(r.from)}〜${f(r.to)} ${DAYS_LABEL[r.days]}` };
 // [{e, times}]：その日に実施するイベントだけ（times は CFG 内の配列そのもの）
@@ -114,7 +148,7 @@ function todayEvents(){
   const key = DATE+'|'+KUBUN;
   if(_evCache && _evCache.key===key && _evCache.src===CFG.events) return _evCache.list;
   const list = [];
-  for(const e of CFG.events){ const i=ruleIndex(e); if(i>=0) list.push({e, times:e.sched[i].times}) }
+  for(const e of CFG.events){ const i=ruleIndex(e); if(i>=0 && e.sched[i].times.length) list.push({e, times:e.sched[i].times}) }
   _evCache = {key, src:CFG.events, list};
   return list;
 }
