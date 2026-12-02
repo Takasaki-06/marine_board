@@ -27,9 +27,10 @@ function renderCharts(S){
   for(let v=0;v<=mx;v+=mx/4) a+=`<line x1="${pl}" x2="${W-pr}" y1="${Y(v)}" y2="${Y(v)}" class="grid"/><text x="${pl-6}" y="${Y(v)+4}" text-anchor="end" class="tx">${num(v)}</text>`;
   S.forEach((s,i)=>{ a+=`<rect x="${X(i)+bw*.2}" y="${Y(s.entries)}" width="${bw*.6}" height="${Y(0)-Y(s.entries)}" class="b-in"/>`;
     a+=`<text x="${X(i)+bw/2}" y="${H-6}" text-anchor="middle" class="tx">${s.h}時</text>` });
-  let p=''; for(let t=OPEN;t<CLOSE;t+=10){ const x=pl+(t-540)/(S.length*60)*(W-pl-pr); p+=`${p?'L':'M'}${x.toFixed(1)},${Y(occ(t)).toFixed(1)}` }
+  const t0=S[0].h*60;   // 横軸の左端（最初の時台の正時）
+  let p=''; for(let t=OPEN;t<CLOSE;t+=10){ const x=pl+(t-t0)/(S.length*60)*(W-pl-pr); p+=`${p?'L':'M'}${x.toFixed(1)},${Y(occ(t)).toFixed(1)}` }
   a+=`<path d="${p}" class="l-occ"/>`;
-  const xT=pl+(T-540)/(S.length*60)*(W-pl-pr); a+=`<line x1="${xT}" x2="${xT}" y1="${pt}" y2="${H-pb}" class="nw"/>`;
+  const xT=pl+(T-t0)/(S.length*60)*(W-pl-pr); a+=`<line x1="${xT}" x2="${xT}" y1="${pt}" y2="${H-pb}" class="nw"/>`;
   a+='</svg>';
   // 2) 必要人数と配置人数
   let m2=0; S.forEach(s=>m2=Math.max(m2,s.need,s.placed)); m2=Math.ceil((m2+2)/5)*5;
@@ -58,8 +59,8 @@ function renderTable(S){
       const hot = ORDER.filter(a=>areaLevel(a,s.needAt)===3).map(a=>AREAS[a].short);
       const why = [...evs, hot.length?`混雑：${hot.join('・')}`:''].filter(Boolean).join(' / ');
       return `<tr class="${s.h===cur?'cur':''} ${d<0?'short':''}" data-slot="${s.h}">
-        <td class="num">${s.h}:${s.h===9?'30':'00'}〜</td>
-        <td class="r num">${s.h===17?'—':num(s.entries)}</td>
+        <td class="num">${fmt(slotRange(s.h)[0])}〜</td>
+        <td class="r num">${s.entries!=null?num(s.entries)+(s.h>=17?'<small class="muted">（仮定）</small>':''):'—'}</td>
         <td class="r num">${num(s.occMax)}</td>
         <td class="r num">${s.need}</td>
         <td class="c"><span class="step"><button class="btn sq sm" data-dec="${i}" aria-label="${s.h}時台を1人減らす">−</button><b class="num">${s.placed}</b><button class="btn sq sm" data-inc="${i}" aria-label="${s.h}時台を1人増やす">＋</button></span></td>
@@ -73,6 +74,7 @@ function renderSettings(){
     <div class="set-grid">
       <label>平均滞在時間<span><input type="number" id="dwell" min="30" max="300" step="10" value="${CFG.dwell}"> 分</span></label>
       <label>1人で見られる来館者数<span><input type="number" id="perStaff" min="20" max="400" step="10" value="${CFG.perStaff}"> 人</span></label>
+      <label>夜間営業日の夜の来館（日中の予測に対する割合・仮定）<span><input type="number" id="nightRate" min="0" max="200" step="5" value="${Math.round(CFG.nightRate*100)}"> %</span></label>
       <label>予測日の必要人数の水準<span><select id="plan">
         ${[['p50','予測どおり（中央値）'],['p80','10日に8日足りる（×'+calibration().p80.toFixed(2)+'）'],['p90','10日に9日足りる（×'+calibration().p90.toFixed(2)+'）']].map(([v,l])=>`<option value="${v}" ${CFG.plan===v?'selected':''}>${l}</option>`).join('')}
       </select></span></label>
@@ -80,7 +82,7 @@ function renderSettings(){
     <table class="evt"><thead><tr><th>イベント</th><th>エリア</th><th>時刻（${dateLabel(DATE)}）</th><th class="r">所要</th><th class="r">最低人員</th></tr></thead><tbody>
     ${CFG.events.map((e,i)=>{ const r=ruleIndex(e), R=e.sched[r];
       return `<tr><td>${e.name}</td><td>${ab(e.area,'ab xs')} ${AREAS[e.area].short}</td>
-      <td class="times">${R ? R.times.map((t,j)=>`<input type="time" id="ev-${i}-${j}" value="${hhmm(t)}" data-e="${i}" data-r="${r}" data-j="${j}">`).join('')+` <small class="muted">${ruleLabel(R)}</small>`
+      <td class="times">${R && R.times.length ? R.times.map((t,j)=>`<input type="time" id="ev-${i}-${j}" value="${hhmm(t)}" data-e="${i}" data-r="${r}" data-j="${j}">`).join('')+` <small class="muted">${ruleLabel(R)}</small>`
                             : `<span class="muted">この日はなし</span>`}</td>
       <td class="r num">${e.dur}分</td><td class="r"><input type="number" class="sm" id="ms-${i}" data-ms="${i}" min="0" max="10" value="${e.minStaff}"> 人</td></tr>`}).join('')}
     </tbody></table>
@@ -99,10 +101,9 @@ document.addEventListener('DOMContentLoaded', ()=>{
   initHeader('staff', render);
   $('#tbl').addEventListener('click', e=>{
     const b = e.target.closest('button');
-    const k = getDay().kubun;
     if(b && (b.dataset.inc||b.dataset.dec)){
       const i = +(b.dataset.inc ?? b.dataset.dec);
-      CFG.staffing[k][i] = Math.max(0, CFG.staffing[k][i] + (b.dataset.inc!=null?1:-1));
+      addPlaced(SLOT_HOURS[i], b.dataset.inc!=null?1:-1);
       save(); render(); return;
     }
     const r = e.target.closest('[data-slot]'); if(r) setT(Math.max(OPEN, +r.dataset.slot*60));
@@ -111,6 +112,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
     const t = e.target;
     if(t.id==='dwell'||t.id==='perStaff'){ const v=+t.value; if(v>0){ CFG[t.id]=v; invalidate() } }
     if(t.id==='plan'){ CFG.plan=t.value; invalidate() }
+    if(t.id==='nightRate'){ const v=+t.value; if(v>=0){ CFG.nightRate=v/100; invalidate() } }
     if(t.dataset.e!=null && t.value){ const [hh,mm]=t.value.split(':').map(Number); const ts=CFG.events[t.dataset.e].sched[t.dataset.r].times; ts[t.dataset.j]=hh*60+mm; ts.sort((x,y)=>x-y); invalidate() }
     if(t.dataset.ms!=null){ CFG.events[t.dataset.ms].minStaff = Math.max(0,+t.value||0) }
     save(); render();

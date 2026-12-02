@@ -5,6 +5,7 @@ const memo=JSON.parse(fs.readFileSync(memoFile,'utf8'));   // Excel 日別シー
 const src=['data-visitors.js','forecast.js','common.js'].map(f=>fs.readFileSync(path.join(D,'js',f),'utf8')).join('\n');
 const tail = `
 const R={};
+DATE='2025-04-01'; applyHours();   // 学習データの年は 9:30〜17:30 営業。必要人数もその営業時間で比べる
 const mean=a=>a.reduce((x,y)=>x+y,0)/a.length, pct=v=>(100*v).toFixed(1)+'%';
 // 1) 祝日判定とExcelのメモの一致
 const memoType=s=>{const w=parseYmd(s).getDay(); if(w===6)return'土'; if(w===0)return'日'; if(MEMO[s]==='年末年始・お盆')return'特別'; if(MEMO[s]==='祝日')return'祝日'; if(isWinter(s))return'冬休み'; return'平日'};
