@@ -7,7 +7,7 @@ const tail = `
 const R={};
 const mean=a=>a.reduce((x,y)=>x+y,0)/a.length, pct=v=>(100*v).toFixed(1)+'%';
 // 1) 祝日判定とExcelのメモの一致
-const memoType=s=>{const w=parseYmd(s).getDay(); if(w===6)return'土'; if(w===0)return'日'; if(MEMO[s]==='年末年始・お盆')return'特別'; if(MEMO[s]==='祝日')return'祝日'; return'平日'};
+const memoType=s=>{const w=parseYmd(s).getDay(); if(w===6)return'土'; if(w===0)return'日'; if(MEMO[s]==='年末年始・お盆')return'特別'; if(MEMO[s]==='祝日')return'祝日'; if(isWinter(s))return'冬休み'; return'平日'};
 const mism=TRAIN.filter(r=>r.t!==memoType(r.s)).map(r=>r.s+' 暦:'+r.t+' メモ:'+memoType(r.s));
 R.calendar={mismatch:mism.length, examples:mism.slice(0,5), hol2026:[...jpHolidays(2026)].sort(), hol2027:[...jpHolidays(2027)].sort()};
 // 2) 日合計：同じ週を除いて学習 → 予測

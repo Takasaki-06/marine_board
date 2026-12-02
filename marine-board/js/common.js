@@ -30,11 +30,22 @@ const DEFAULTS = {
   dwell: 120,      // 平均滞在時間（分）
   perStaff: 100,   // スタッフ1人で見られる来館者数
   plan: 'p80',     // 予測日の必要人数をどの水準で計算するか：p50=予測どおり / p80=10日に8日足りる / p90=10日に9日足りる
+  // イベントは日付で時刻が変わる。sched の上から順に、最初に当てはまった期間の times を使う
+  //   from/to … 'MM-DD'（from>to なら年をまたぐ）  days … 'all'=毎日 / '土日祝' / '休日'=土日祝＋冬休み(12/24〜1/6)は毎日
+  // 体験の時刻は https://marine-world.jp/walletpass/taiken/ （2026-12-02 時点）による
   events: [
-    {name:'イルカ・アシカショー',   area:'S',  times:[630,720,840,960], dur:25, boost:.35, minStaff:4},
-    {name:'ペンギン餌やり',       area:'A4', times:[660,900],         dur:15, boost:.06, minStaff:2},
-    {name:'アシカ・アザラシ餌やり', area:'A4', times:[780,930],         dur:15, boost:.06, minStaff:2},
-    {name:'大水槽ダイバー餌付け',   area:'A3', times:[690,870],         dur:20, boost:.05, minStaff:0},
+    {name:'イルカ・アシカショー', area:'S', dur:25, boost:.35, minStaff:4,    // 時刻は仮（参照ページに記載なし）
+      sched:[{from:'01-01', to:'12-31', days:'all', times:[630,720,840,960]}]},
+    {name:'エサやり体験「パクパクイルカ」', area:'A4', dur:15, boost:.04, minStaff:2,   // イルカプール・1皿1,000円
+      sched:[{from:'10-01', to:'11-30', days:'休日', times:[750]},
+             {from:'12-01', to:'01-11', days:'休日', times:[800]}]},
+    {name:'ドキドキサメタッチ', area:'A3', dur:30, boost:.02, minStaff:1,       // バックヤード・各回10名
+      sched:[{from:'11-01', to:'02-29', days:'休日', times:[630,810]}]},
+    {name:'貸切バックヤードツアー', area:'A3', dur:30, boost:.01, minStaff:1,   // 1回1組（1〜5名）
+      sched:[{from:'11-01', to:'02-29', days:'休日', times:[690,930]}]},
+    {name:'アザラシと記念写真', area:'A4', dur:15, boost:.03, minStaff:1,       // うみなかキューブ・所要時間は仮
+      sched:[{from:'12-24', to:'12-25', days:'all',   times:[910]},
+             {from:'11-01', to:'01-11', days:'土日祝', times:[840]}]},
   ],
   // 時間帯別の配置人数（9時台〜17時台）。先方から提供される値に置き換える
   staffing: {
@@ -46,9 +57,11 @@ const DEFAULTS = {
 /* ---------- 保存（2ページで共有） ---------- */
 const KEY = 'marine-board-v3';
 const _s = (()=>{ try{ return JSON.parse(localStorage.getItem(KEY)) || {} }catch(e){ return {} } })();
+// 旧形式（times を直接持つ）のイベント設定が保存されていたら捨てて初期値を使う
+if(_s.cfg && Array.isArray(_s.cfg.events) && !_s.cfg.events.every(e=>Array.isArray(e.sched))) delete _s.cfg.events;
 let CFG   = Object.assign(structuredClone(DEFAULTS), _s.cfg || {});
 let DATE  = _s.date  || todayStr();
-let KUBUN = _s.dtype || null;          // 予測日の日の種類を手動で変えたとき（'平日'/'土'/'日'/'祝日'/'特別'）
+let KUBUN = _s.dtype || null;          // 予測日の日の種類を手動で変えたとき（'平日'/'冬休み'/'土'/'日'/'祝日'/'特別'）
 let T     = _s.T ?? 720;
 let FLOOR = _s.floor || '2F';
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify({cfg:CFG,date:DATE,dtype:KUBUN,T,floor:FLOOR})) }catch(e){} }
@@ -82,7 +95,29 @@ function getDay(){
   res.key = key; res.total = res.E.reduce((a,b)=>a+b,0);
   return _dayCache = res;
 }
-const invalidate = ()=>{ _dayCache=null; _peakCache=null };
+const invalidate = ()=>{ _dayCache=null; _peakCache=null; _evCache=null };
+
+/* ---------- その日のイベント時刻 ---------- */
+const WINTER = ['12-24','01-06'];
+const inMD = (md,from,to) => from<=to ? (md>=from && md<=to) : (md>=from || md<=to);
+const DAYS_LABEL = {all:'毎日', 土日祝:'土日祝', 休日:'土日祝・冬休み毎日'};
+function ruleIndex(e, s=DATE){
+  const md = s.slice(5), t = (s===DATE && KUBUN) || dayType(s);
+  const off = t==='土' || t==='日' || t==='祝日';
+  return e.sched.findIndex(r => inMD(md, r.from, r.to) &&
+    (r.days==='all' || (r.days==='土日祝' && off) || (r.days==='休日' && (off || inMD(md, ...WINTER)))));
+}
+const ruleLabel = r => { const f=x=>x.split('-').map(Number).join('/'); return `${f(r.from)}〜${f(r.to)} ${DAYS_LABEL[r.days]}` };
+// [{e, times}]：その日に実施するイベントだけ（times は CFG 内の配列そのもの）
+let _evCache = null;
+function todayEvents(){
+  const key = DATE+'|'+KUBUN;
+  if(_evCache && _evCache.key===key && _evCache.src===CFG.events) return _evCache.list;
+  const list = [];
+  for(const e of CFG.events){ const i=ruleIndex(e); if(i>=0) list.push({e, times:e.sched[i].times}) }
+  _evCache = {key, src:CFG.events, list};
+  return list;
+}
 
 /* ---------- 推定モデル ---------- */
 // 館内にいる人数：各時台の入館者がその時間内に均等に入り、平均滞在時間だけ館内にいると仮定
@@ -107,7 +142,7 @@ function evFactor(t, st, dur){
 }
 function shares(t){
   const w = {}; ORDER.forEach(a=>w[a]=AREAS[a].w);
-  for(const e of CFG.events) for(const st of e.times) w[e.area] += e.boost*evFactor(t,st,e.dur);
+  for(const {e,times} of todayEvents()) for(const st of times) w[e.area] += e.boost*evFactor(t,st,e.dur);
   const sum = ORDER.reduce((s,a)=>s+w[a],0);
   ORDER.forEach(a=>w[a]/=sum);
   return w;
@@ -117,12 +152,24 @@ const areaRatio = (a,t=T) => areaPeople(a,t)/AREAS[a].cap;
 const levelOf = r => r<.6 ? 1 : r<.9 ? 2 : 3;
 const areaLevel = (a,t=T) => levelOf(areaRatio(a,t));
 // 予測日は「多めの側」の人数（getDay().scale 倍）で必要人数を計算する
-function areaNeed(a,t=T){
-  let n = Math.max(1, Math.ceil(areaPeople(a,t)*getDay().scale/CFG.perStaff));
-  for(const e of CFG.events) if(e.area===a) for(const st of e.times) if(evFactor(t,st,e.dur)>=.5) n = Math.max(n, e.minStaff);
+// エリアごとに切り上げて足すと、境目（100人→101人など）でエリアの数だけ一度に増え、
+// 入館が1%変わっただけで合計が±2人以上ぶれる。そこで小数のまま合計してから1回だけ切り上げ、
+// エリアへは「最大剰余法」で整数に配る（エリアの推奨人数の合計＝必要人数）
+function areaNeedRaw(a,t){
+  let n = Math.max(1, areaPeople(a,t)*getDay().scale/CFG.perStaff);
+  for(const {e,times} of todayEvents()) if(e.area===a) for(const st of times) if(evFactor(t,st,e.dur)>=.5) n = Math.max(n, e.minStaff);
   return n;
 }
-const totalNeed = (t=T) => ORDER.reduce((s,a)=>s+areaNeed(a,t),0);
+function needAlloc(t){
+  const raw = ORDER.map(a=>areaNeedRaw(a,t));
+  const total = Math.ceil(raw.reduce((s,v)=>s+v,0) - 1e-9);
+  const by = raw.map(Math.floor);
+  let rest = total - by.reduce((s,v)=>s+v,0);
+  raw.map((v,i)=>[v-by[i],i]).sort((x,y)=>y[0]-x[0]).forEach(([,i])=>{ if(rest>0){ by[i]++; rest-- } });
+  return {total, by:Object.fromEntries(ORDER.map((a,i)=>[a,by[i]]))};
+}
+const areaNeed  = (a,t=T) => needAlloc(t).by[a];
+const totalNeed = (t=T) => needAlloc(t).total;
 const slotOf = t => Math.min(17, Math.floor(t/60));
 const slotRange = h => [Math.max(h*60,OPEN), Math.min((h+1)*60,CLOSE)];
 function slotStats(h){
@@ -146,7 +193,7 @@ const hhmm = m => `${String(Math.floor(m/60)).padStart(2,'0')}:${String(m%60).pa
 const num = v => Math.round(v).toLocaleString('ja-JP');
 const ab = (a,cls='ab') => `<span class="${cls}" style="background:${AREAS[a].c}">${AREAS[a].n}</span>`;
 function nextEvents(t=T, n=3){
-  const list=[]; for(const e of CFG.events) for(const st of e.times) if(st+e.dur>=t) list.push({st,e});
+  const list=[]; for(const {e,times} of todayEvents()) for(const st of times) if(st+e.dur>=t) list.push({st,e});
   return list.sort((x,y)=>x.st-y.st).slice(0,n);
 }
 
@@ -191,7 +238,7 @@ function renderHeader(){
   // スライダーの背景に館内推定人数の推移を描く
   const W=1000,H=40, xs=t=>(t-OPEN)/(CLOSE-10-OPEN)*W, pk=Math.max(peak().v,1);
   let p=`M0,${H}`; for(let t=OPEN;t<CLOSE;t+=10) p+=` L${xs(t).toFixed(1)},${(H-occ(t)/pk*(H-4)).toFixed(1)}`; p+=` L${W},${H} Z`;
-  let ev=''; for(const e of CFG.events) for(const st of e.times) ev+=`<rect x="${xs(st)}" y="0" width="${Math.max(2,e.dur/(CLOSE-10-OPEN)*W)}" height="${H}" class="sp-ev"/>`;
+  let ev=''; for(const {e,times} of todayEvents()) for(const st of times) ev+=`<rect x="${xs(st)}" y="0" width="${Math.max(2,e.dur/(CLOSE-10-OPEN)*W)}" height="${H}" class="sp-ev"/>`;
   $('#spark').setAttribute('viewBox',`0 0 ${W} ${H}`);
   $('#spark').innerHTML = `${ev}<path d="${p}" class="sp-area"/><line x1="${xs(T)}" x2="${xs(T)}" y1="0" y2="${H}" class="sp-now"/>`;
 }

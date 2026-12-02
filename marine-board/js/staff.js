@@ -54,7 +54,7 @@ function renderTable(S){
     <thead><tr><th>時間帯</th><th class="r">入館者数</th><th class="r">館内推定<br><small>最大</small></th><th class="r">必要人数<br><small>推定</small></th><th class="c">配置人数</th><th class="r">過不足</th><th>主な要因（必要人数が最大の時刻）</th></tr></thead>
     <tbody>${S.map((s,i)=>{
       const d = s.placed - s.need;
-      const evs = CFG.events.flatMap(e=>e.times.filter(t=>t>=s.h*60&&t<(s.h+1)*60).map(t=>`${fmt(t)} ${e.name}`));
+      const evs = todayEvents().flatMap(({e,times})=>times.filter(t=>t>=s.h*60&&t<(s.h+1)*60).map(t=>`${fmt(t)} ${e.name}`));
       const hot = ORDER.filter(a=>areaLevel(a,s.needAt)===3).map(a=>AREAS[a].short);
       const why = [...evs, hot.length?`混雑：${hot.join('・')}`:''].filter(Boolean).join(' / ');
       return `<tr class="${s.h===cur?'cur':''} ${d<0?'short':''}" data-slot="${s.h}">
@@ -77,13 +77,15 @@ function renderSettings(){
         ${[['p50','予測どおり（中央値）'],['p80','10日に8日足りる（×'+calibration().p80.toFixed(2)+'）'],['p90','10日に9日足りる（×'+calibration().p90.toFixed(2)+'）']].map(([v,l])=>`<option value="${v}" ${CFG.plan===v?'selected':''}>${l}</option>`).join('')}
       </select></span></label>
     </div>
-    <table class="evt"><thead><tr><th>イベント</th><th>エリア</th><th>時刻</th><th class="r">所要</th><th class="r">最低人員</th></tr></thead><tbody>
-    ${CFG.events.map((e,i)=>`<tr><td>${e.name}</td><td>${ab(e.area,'ab xs')} ${AREAS[e.area].short}</td>
-      <td class="times">${e.times.map((t,j)=>`<input type="time" id="ev-${i}-${j}" value="${hhmm(t)}" data-e="${i}" data-j="${j}">`).join('')}</td>
-      <td class="r num">${e.dur}分</td><td class="r"><input type="number" class="sm" id="ms-${i}" data-ms="${i}" min="0" max="10" value="${e.minStaff}"> 人</td></tr>`).join('')}
+    <table class="evt"><thead><tr><th>イベント</th><th>エリア</th><th>時刻（${dateLabel(DATE)}）</th><th class="r">所要</th><th class="r">最低人員</th></tr></thead><tbody>
+    ${CFG.events.map((e,i)=>{ const r=ruleIndex(e), R=e.sched[r];
+      return `<tr><td>${e.name}</td><td>${ab(e.area,'ab xs')} ${AREAS[e.area].short}</td>
+      <td class="times">${R ? R.times.map((t,j)=>`<input type="time" id="ev-${i}-${j}" value="${hhmm(t)}" data-e="${i}" data-r="${r}" data-j="${j}">`).join('')+` <small class="muted">${ruleLabel(R)}</small>`
+                            : `<span class="muted">この日はなし</span>`}</td>
+      <td class="r num">${e.dur}分</td><td class="r"><input type="number" class="sm" id="ms-${i}" data-ms="${i}" min="0" max="10" value="${e.minStaff}"> 人</td></tr>`}).join('')}
     </tbody></table>
     <div class="set-foot"><button class="btn" id="reset">設定を初期値に戻す</button>
-      <span class="muted">配置人数・イベント時刻・滞在時間・対応人数をすべて初期値に戻します。</span></div>`;
+      <span class="muted">配置人数・イベント時刻・滞在時間・対応人数をすべて初期値に戻します。イベント時刻の変更は、表示中の日と同じ期間の全日に反映されます。</span></div>`;
 }
 
 function render(){
@@ -109,7 +111,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
     const t = e.target;
     if(t.id==='dwell'||t.id==='perStaff'){ const v=+t.value; if(v>0){ CFG[t.id]=v; invalidate() } }
     if(t.id==='plan'){ CFG.plan=t.value; invalidate() }
-    if(t.dataset.e!=null && t.value){ const [hh,mm]=t.value.split(':').map(Number); const ev=CFG.events[t.dataset.e]; ev.times[t.dataset.j]=hh*60+mm; ev.times.sort((x,y)=>x-y) }
+    if(t.dataset.e!=null && t.value){ const [hh,mm]=t.value.split(':').map(Number); const ts=CFG.events[t.dataset.e].sched[t.dataset.r].times; ts[t.dataset.j]=hh*60+mm; ts.sort((x,y)=>x-y); invalidate() }
     if(t.dataset.ms!=null){ CFG.events[t.dataset.ms].minStaff = Math.max(0,+t.value||0) }
     save(); render();
   });

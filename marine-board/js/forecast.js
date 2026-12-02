@@ -35,19 +35,23 @@ function jpHolidays(y){
 }
 const isHoliday = s => jpHolidays(+s.slice(0,4)).has(s);
 const isSpecial = s => { const md=s.slice(5); return (md>='12-29'||md<='01-03') || (md>='08-13'&&md<='08-16') };
+// 冬休み（12/24〜1/6）。体験イベントが毎日ある期間
+const isWinter  = s => { const md=s.slice(5); return md>='12-24' || md<='01-06' };
 
-const DAY_TYPES = ['平日','土','日','祝日','特別'];
-const DAY_TYPE_LABEL = {平日:'平日', 土:'土曜', 日:'日曜', 祝日:'祝日', 特別:'お盆・年末年始'};
-// 土日はそのまま、平日の祝日は「祝日」、平日のお盆・年末年始は「特別」
+const DAY_TYPES = ['平日','冬休み','土','日','祝日','特別'];
+const DAY_TYPE_LABEL = {平日:'平日', 冬休み:'冬休み平日', 土:'土曜', 日:'日曜', 祝日:'祝日', 特別:'お盆・年末年始'};
+// 土日はそのまま、平日の祝日は「祝日」、平日のお盆・年末年始は「特別」、それ以外の冬休みの平日は「冬休み」
 function dayType(s){
   const w = parseYmd(s).getDay();
   if(w===6) return '土';
   if(w===0) return '日';
   if(isHoliday(s)) return '祝日';
   if(isSpecial(s)) return '特別';
+  if(isWinter(s)) return '冬休み';
   return '平日';
 }
-const kubunOf = t => t==='平日' ? '平日' : '休日';   // 配置人数のパターン用
+// 配置人数・時間帯の配分のパターン用。冬休み平日は過去の入館が平日並みなので「平日」
+const kubunOf = t => (t==='平日' || t==='冬休み') ? '平日' : '休日';
 
 /* ---------- 学習データ ---------- */
 const weekKey = s => { const d=parseYmd(s); const th=new Date(d); th.setDate(d.getDate()+3-((d.getDay()+6)%7));
@@ -61,7 +65,7 @@ function fitModel(excludeWeek=null){
   const base = {};
   for(let m=1;m<=12;m++){ const g=rows.filter(r=>r.m===m&&r.t==='平日').map(r=>r.y); if(g.length) base[m]=mean(g) }
   const factor = {};
-  for(const t of DAY_TYPES){ const g=rows.filter(r=>r.t===t && base[r.m]).map(r=>r.y/base[r.m]); factor[t] = g.length ? mean(g) : (t==='平日'?1:factor['日']||1.7) }
+  for(const t of DAY_TYPES){ const g=rows.filter(r=>r.t===t && base[r.m]).map(r=>r.y/base[r.m]); factor[t] = g.length ? mean(g) : (kubunOf(t)==='平日'?1:factor['日']||1.7) }
   const profile = {};
   for(const k of ['平日','休日']){ const sum=Array(VISITOR_HOURS.length).fill(0);
     rows.filter(r=>kubunOf(r.t)===k).forEach(r=>r.E.forEach((e,i)=>sum[i]+=e));
