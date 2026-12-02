@@ -152,12 +152,24 @@ const areaRatio = (a,t=T) => areaPeople(a,t)/AREAS[a].cap;
 const levelOf = r => r<.6 ? 1 : r<.9 ? 2 : 3;
 const areaLevel = (a,t=T) => levelOf(areaRatio(a,t));
 // 予測日は「多めの側」の人数（getDay().scale 倍）で必要人数を計算する
-function areaNeed(a,t=T){
-  let n = Math.max(1, Math.ceil(areaPeople(a,t)*getDay().scale/CFG.perStaff));
+// エリアごとに切り上げて足すと、境目（100人→101人など）でエリアの数だけ一度に増え、
+// 入館が1%変わっただけで合計が±2人以上ぶれる。そこで小数のまま合計してから1回だけ切り上げ、
+// エリアへは「最大剰余法」で整数に配る（エリアの推奨人数の合計＝必要人数）
+function areaNeedRaw(a,t){
+  let n = Math.max(1, areaPeople(a,t)*getDay().scale/CFG.perStaff);
   for(const {e,times} of todayEvents()) if(e.area===a) for(const st of times) if(evFactor(t,st,e.dur)>=.5) n = Math.max(n, e.minStaff);
   return n;
 }
-const totalNeed = (t=T) => ORDER.reduce((s,a)=>s+areaNeed(a,t),0);
+function needAlloc(t){
+  const raw = ORDER.map(a=>areaNeedRaw(a,t));
+  const total = Math.ceil(raw.reduce((s,v)=>s+v,0) - 1e-9);
+  const by = raw.map(Math.floor);
+  let rest = total - by.reduce((s,v)=>s+v,0);
+  raw.map((v,i)=>[v-by[i],i]).sort((x,y)=>y[0]-x[0]).forEach(([,i])=>{ if(rest>0){ by[i]++; rest-- } });
+  return {total, by:Object.fromEntries(ORDER.map((a,i)=>[a,by[i]]))};
+}
+const areaNeed  = (a,t=T) => needAlloc(t).by[a];
+const totalNeed = (t=T) => needAlloc(t).total;
 const slotOf = t => Math.min(17, Math.floor(t/60));
 const slotRange = h => [Math.max(h*60,OPEN), Math.min((h+1)*60,CLOSE)];
 function slotStats(h){
