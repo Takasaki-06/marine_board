@@ -17,7 +17,7 @@
    ・その他のイベント：開始◯分前から館内の◯割がそのエリアへ向かい、終了まで留まる
    ・レストラン：入館者の◯割が、昼（初期値 12:30 前後）にレストランへ寄る
    ・雨の日：かいじゅうアイランドは外なので、屋根の下に固まる（目安人数が下がる）。アイランドの通路も狭くなる。
-       水族館の回答（2026-12-16）「人の数自体は変わらない」ので、立ち寄る人は初期値では減らさない（設定で変更可）。
+       水族館の回答（2026-12-16）「人の数自体は変わらない」ので、立ち寄る人は初期値では減らさない（js/settings.js で変更可）。
        室内の展示に人が流れて滞在が少し長くなる
    ・日ごとの入館の倍率：福岡マラソンなど道路が使えず来館が減る日を、日付を指定して登録できる
    base.js・walkdata.js の後に読み込む
@@ -85,11 +85,10 @@ const PIDX = Object.fromEntries(ORDER.map((a,i)=>[a,i]));
 GE.forEach((e,j)=>{ EG[j] = PIDX[Object.keys(CORR).find(k=>CORR[k].edges.includes(j))] });
 const CORR_DEN = 1.2;   // 通路の「目安人数」＝この密度（人/㎡）×面積。目安の60%＝0.7人/㎡から「やや混雑」
 
-/* ---------- 初期値（すべて仮。設定タブで変えられる） ---------- */
+/* ---------- 初期値（すべて仮。変えるときは js/settings.js に書く。画面からは変えられない） ---------- */
 // 順路と滞在時間は水族館の回答（2026-12-10）：近海30分→森10分→大水槽30分→かいじゅう30分→深海5分→スナメリ5分→クラゲ5分→奄美15分→水鳥5分
 const SIM_DEFAULTS = {
-  ver: 3,
-  weather: 'sun', mult: 1, seed: 1,
+  weather: 'sun', mult: 1, seed: 1,          // 天気だけは画面の上で切り替える（このブラウザに保存）
   dayMult: {},                               // 日付 → {mult, note}：その日だけの入館の倍率（例：福岡マラソンで減る日）
   route: ['A1a','A1b','A2','A3','A4','A5','A6','A7','A8a','A8b','A9','A10','L'],
   // dwell=平均滞在（分）、visit=立ち寄る割合、flow=1分に入れる人数
@@ -117,7 +116,7 @@ const SIM_DEFAULTS = {
   rain: {area:'A4', visit:1, cap:.6, width:.6, dwell:1.15},
   pool: {seats:1200, open:20, admit:80, front:150, spill:'A1a', release:10},
   walk: {speed:45, jam:3},                   // 混んでいないときの歩く速さ（m/分）、通路に入れる上限の密度（人/㎡）
-  ev: {},
+  ev: {},                                   // イベントの参加率・向かい始めは evDefault（下）。変えるときは settings.js に 'ev.名前.rate' など
 };
 for(const z of ZONES) SIM_DEFAULTS.cap[z] = AREAS[z].cap;
 const evDefault = e => e.area==='S' ? {rate:.4, lead:30} : {rate:Math.min(.1, Math.max(.02, Math.round(e.boost*150)/100)), lead:10};
@@ -125,24 +124,17 @@ const evDefault = e => e.area==='S' ? {rate:.4, lead:30} : {rate:Math.min(.1, Ma
 /* ---------- 保存 ---------- */
 const SIM_KEY = 'flow-sim-v1';
 const _ss = (()=>{ try{ return JSON.parse(localStorage.getItem(SIM_KEY)) || {} }catch(e){ return {} } })();
-function mergeDeep(a, b){
-  for(const k in b){
-    if(b[k] && typeof b[k]==='object' && !Array.isArray(b[k]) && a[k] && typeof a[k]==='object' && !Array.isArray(a[k])) mergeDeep(a[k], b[k]);
-    else a[k] = b[k];
-  }
-  return a;
-}
-// 前の版（ver 2）の保存設定は引き継ぐ。雨の日の立ち寄りが前の初期値（60%）のままなら新しい初期値（100%）にする
-if(_ss.cfg && _ss.cfg.ver===2){ if(_ss.cfg.rain && _ss.cfg.rain.visit===.6) _ss.cfg.rain.visit = 1; _ss.cfg.ver = 3 }
-let SIMC = (_ss.cfg && _ss.cfg.ver===SIM_DEFAULTS.ver) ? mergeDeep(structuredClone(SIM_DEFAULTS), _ss.cfg) : structuredClone(SIM_DEFAULTS);
+// 設定はアプリ側（初期値 ＋ js/settings.js）だけで決まる。ブラウザに保存するのは天気・日付・時刻だけ
+// （前の版でブラウザに保存した設定は使わない）
+let SIMC = buildConfig();
+SIMC.weather = _ss.weather || _ss.cfg?.weather || SIMC.weather;
 // その日の入館の倍率（全体の倍率 × 日ごとの倍率）
 const dayMultOf = s => SIMC.dayMult?.[s]?.mult ?? 1;
 const simMult = () => SIMC.mult*dayMultOf(DATE);
-let SIM_OVER = _ss.over || {};
+const SIM_OVER = overSetting();
 let ST = _ss.T ?? 720;
 if(_ss.date) setDay(_ss.date, _ss.kubun || null); else applyHours();
-function simSave(){ try{ localStorage.setItem(SIM_KEY, JSON.stringify({cfg:SIMC, over:SIM_OVER, T:ST, date:DATE, kubun:KUBUN})) }catch(e){} }
-function simReset(){ SIMC = structuredClone(SIM_DEFAULTS); simSave() }
+function simSave(){ try{ localStorage.setItem(SIM_KEY, JSON.stringify({weather:SIMC.weather, T:ST, date:DATE, kubun:KUBUN})) }catch(e){} }
 
 /* ---------- 10分毎の入館者（仮） ---------- */
 function tenMin(){
@@ -176,7 +168,7 @@ function tenMin(){
 function simEvents(){
   const list = [];
   for(const {e,times} of todayEvents()) for(const st of times){
-    const p = Object.assign(evDefault(e), SIMC.ev[e.name] || {});
+    const p = Object.assign(evDefault(e), evSetting(e.name));
     list.push({name:e.name, area:e.area, st, dur:e.dur, main:e.area==='S', rate:p.rate, lead:p.lead});
   }
   return list.sort((a,b)=>a.st-b.st);

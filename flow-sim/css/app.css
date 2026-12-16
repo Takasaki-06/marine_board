@@ -100,7 +100,7 @@ main{max-width:760px;margin:0 auto}
 .speed{border:1px solid var(--line);background:var(--panel);border-radius:8px;min-width:54px;height:40px;font-size:13px;font-weight:700;flex:none}
 
 /* ---------- 下のタブ ---------- */
-.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(4,1fr);background:var(--panel);border-top:1px solid var(--line);
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:30;display:grid;grid-template-columns:repeat(3,1fr);background:var(--panel);border-top:1px solid var(--line);
   height:calc(var(--tabbar) + var(--sb));padding-bottom:var(--sb)}
 .tabbar a{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:var(--muted);gap:1px}
 .tabbar .ic{font-size:19px;line-height:1}
@@ -183,39 +183,12 @@ h2 small{font-size:12px;color:var(--muted);font-weight:600;margin-left:6px}
 .sheet .prev div{background:var(--sunk);border-radius:8px;padding:6px 10px;font-size:14px;white-space:pre-wrap}
 .sheet .prev small{display:block;color:var(--muted);font-size:12px}
 
-/* ---------- 設定 ---------- */
-details.card{padding:0}
-details.card summary{padding:12px;font-weight:700;cursor:pointer;list-style:none;display:flex;justify-content:space-between}
-details.card summary::after{content:"＋";color:var(--muted)}
-details.card[open] summary::after{content:"－"}
-details.card .body{padding:0 12px 12px;display:grid;gap:10px}
+/* ---------- 入力欄（人数カウンターの時刻など） ---------- */
 .f{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:14px;border-bottom:1px solid var(--line2);padding-bottom:8px}
 .f:last-child{border-bottom:0;padding-bottom:0}
 .f .u{display:flex;align-items:center;gap:4px;flex:none}
 .f input[type=number]{width:84px;padding:7px 8px;border:1px solid var(--line);border-radius:8px;text-align:right}
-.f select,.f input[type=text]{padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);max-width:60%}
-.f input[type=text]{width:100%;max-width:none}
-.f.col{flex-direction:column;align-items:stretch}
-.ar{border:1px solid var(--line2);border-radius:10px;padding:8px 10px;display:grid;gap:6px}
-.ar .nm{font-weight:700}
-.ar .g{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}
-.ar label{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:12px;color:var(--muted)}
-.ar input{width:64px;padding:6px;border:1px solid var(--line);border-radius:7px;text-align:right}
-.ar label>span{display:flex;align-items:center;gap:3px;white-space:nowrap}
-/* 順路の編集 */
-.route{list-style:none;margin:0;padding:0;display:grid;gap:6px}
-.rh{display:flex;align-items:center;gap:8px;min-width:0}
-.rh .nm{flex:1;min-width:0;font-weight:700;font-size:14px}
-.rh .no{flex:none;width:22px;height:22px;border-radius:50%;background:var(--navy);color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center}
-.rh .ops{flex:none;display:flex;gap:4px}
 .btn.sq{min-height:36px;min-width:40px;padding:0 8px;font-size:13px}
-.sum{margin:0;font-size:13px;font-weight:700}
-.tm10{width:100%;border-collapse:collapse;font-size:14px}
-.tm10 th{font-size:12px;color:var(--muted);text-align:right;padding:4px;border-bottom:1px solid var(--line)}
-.tm10 td{padding:3px 4px;border-bottom:1px solid var(--line2);text-align:right}
-.tm10 th:first-child,.tm10 td:first-child{text-align:left}
-.tm10 input{width:76px;padding:5px 6px;border:1px solid var(--line);border-radius:7px;text-align:right}
-.tm10 input.ed{background:#fff6d6;border-color:var(--lv2)}
 .note{font-size:12px;color:var(--muted);margin:0}
 
 @media (min-width:700px){
