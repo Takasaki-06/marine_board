@@ -169,6 +169,16 @@ h2 small{font-size:12px;color:var(--muted);font-weight:600;margin-left:6px}
 .sheet .tx{font-size:10px;fill:var(--muted)}
 .sheet textarea{width:100%;min-height:96px;border:1px solid var(--line);border-radius:10px;padding:10px;resize:vertical}
 .sheet .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
+/* 人数を数える */
+.cnt{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:8px 0;display:grid;gap:8px}
+.cnt-h{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;font-size:14px}
+.cnt-h b{font-size:30px;line-height:1}
+.cnt-h small{flex-basis:100%;font-size:12px}
+.cnt-b{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.cnt-b .btn{min-height:48px;font-size:17px;padding:0}
+.cnt-b .btn[data-cnt="0"]{color:var(--muted);font-size:14px}
+.cntpt{fill:#fff;stroke:var(--navy);stroke-width:2}
+.memo .cntline{font-size:14px}
 .sheet .prev{display:grid;gap:6px;margin:8px 0}
 .sheet .prev div{background:var(--sunk);border-radius:8px;padding:6px 10px;font-size:14px;white-space:pre-wrap}
 .sheet .prev small{display:block;color:var(--muted);font-size:12px}

@@ -62,7 +62,7 @@ function renderTop(){
       <span class="tag ${d.kind==='実績'?'real':'fc'}">${d.kind}</span><span class="tag">${DAY_TYPE_LABEL[d.type]}</span>
       <div class="seg" role="group" aria-label="天気">
         <button data-wx="sun" class="${SIMC.weather==='sun'?'on':''}">晴れ</button><button data-wx="rain" class="${SIMC.weather==='rain'?'on':''}">雨</button></div>
-      <div class="info">入館 <b class="num">${num(RES.N)}</b>人${SIMC.mult!==1?` <small>×${SIMC.mult}</small>`:''}<br><small>${fmt(OPEN)}〜${fmt(CLOSE)}・10分毎は推計</small></div>
+      <div class="info">入館 <b class="num">${num(RES.N)}</b>人${simMult()!==1?` <small>×${+simMult().toFixed(2)}</small>`:''}<br><small>${SIMC.dayMult?.[DATE] ? `${esc(SIMC.dayMult[DATE].note || 'この日の倍率')}・` : ''}${fmt(OPEN)}〜${fmt(CLOSE)}・10分毎は推計</small></div>
     </div>`;
 }
 
@@ -237,7 +237,33 @@ function areaChart(k, m){
   return `<svg viewBox="0 0 ${W} ${H}" aria-label="1日の人数の推移">
     <rect class="z3" x="${L}" y="0" width="${W-L-4}" height="${y(c*.9)}"/><rect class="z2" x="${L}" y="${y(c*.9)}" width="${W-L-4}" height="${y(c*.6)-y(c*.9)}"/>
     <text class="tx" x="${L-3}" y="${+y(c)+3}" text-anchor="end">${num(c)}</text>${ticks.join('')}
-    <path class="ln" d="${p}"/><line class="nw" x1="${x(m)}" x2="${x(m)}" y1="0" y2="${H-B}"/></svg>`;
+    <path class="ln" d="${p}"/><line class="nw" x1="${x(m)}" x2="${x(m)}" y1="0" y2="${H-B}"/>
+    ${cntPts(ORDER[k]).map(o=>`<circle class="cntpt" cx="${x(o.t-T0).toFixed(1)}" cy="${y(Math.min(o.count, ymax))}" r="3.5"><title>${fmt(o.t)} 数えた ${o.count}人</title></circle>`).join('')}</svg>`;
+}
+// この日・このエリアで数えた人数（グラフに点で出す）
+const cntPts = a => MEMOS.filter(x=>x.area===a && x.date===DATE && x.count!=null && x.t>=RES.T0 && x.t<RES.T0+RES.M);
+
+/* ---------- 人数を数える（目視のカウンター） ---------- */
+// 水族館の回答（2026-12-16）：目で数えるのが大変。数えやすい仕組みがあると、より正確な数値が出せる
+let CNT = {n:0, touched:false};
+const cntPred = (a, t) => { const k = ORDER.indexOf(a), m = Math.max(0, Math.min(RES.M-1, t-RES.T0)); return areaCnt(RES, m, k) };
+function cntRefresh(){
+  const el = $('#cntV'); if(!el) return;
+  el.textContent = CNT.n;
+  const a = $('#cntBox').dataset.area, [h,mi] = ($('#cntT').value || '0:0').split(':').map(Number), t = h*60+mi;
+  const p = Math.round(cntPred(a, t));
+  $('#cntCmp').textContent = !CNT.touched ? `予想 ${num(p)}人（${fmt(t)}）`
+    : `予想 ${num(p)}人に対して ${p ? Math.round(CNT.n/p*100) : '—'}%（${fmt(t)}）`;
+}
+function cntBox(a, t, ed){
+  CNT = {n: ed?.count ?? 0, touched: ed?.count!=null};
+  const today = DATE===todayStr();
+  return `<div class="cnt" id="cntBox" data-area="${a}">
+      <div class="cnt-h"><span>数えた人数</span><b id="cntV" class="num">${CNT.n}</b><span>人</span><small id="cntCmp" class="muted"></small></div>
+      <div class="cnt-b">${[-1,1,5,10].map(d=>`<button class="btn" data-cnt="${d}" aria-label="${d>0?'+':''}${d}人">${d>0?'+':'−'}${Math.abs(d)}</button>`).join('')}
+        <button class="btn" data-cnt="0" aria-label="0に戻す">0</button></div>
+      <div class="f"><span>記録する時刻</span><span class="u"><input type="time" id="cntT" value="${fmt(t).padStart(5,'0')}">${today ? '<button class="btn sq" data-act="cntNow">今</button>' : ''}</span></div>
+    </div>`;
 }
 function openArea(a, t=null, editId=null){
   const ed = editId ? MEMOS.find(x=>x.id===editId) : null;
@@ -257,21 +283,30 @@ function openArea(a, t=null, editId=null){
       ${stuckIn(RES,m,k) ? `<span class="muted">${isCorr(a)?'先に進めず止まっている':'出られず止まっている'} ${num(stuckIn(RES,m,k))}人</span>` : ''}
       ${k===RES.spill && RES.cnt[m*NN+N_QX] ? `<span class="muted">うち待ち列 ${num(RES.cnt[m*NN+N_QX])}人</span>` : ''}</div>
     ${areaChart(k, m)}
-    ${prev.length ? `<div class="prev">${prev.map(x=>`<div><small>${fmt(x.t)}・${x.pct}%</small>${esc(x.text)}</div>`).join('')}</div>` : ''}
-    <label for="memoTx" class="muted">${ed ? 'メモを直す' : `${fmt(RES.T0+m)} のメモ`}</label>
+    ${prev.length ? `<div class="prev">${prev.map(x=>`<div><small>${fmt(x.t)}・予想${x.pct}%${x.count!=null?`・数えた ${x.count}人`:''}</small>${esc(x.text)}</div>`).join('')}</div>` : ''}
+    ${cntBox(a, ed ? ed.t : RES.T0+m, ed)}
+    <label for="memoTx" class="muted">${ed ? 'メモを直す' : 'メモ'}</label>
     <textarea id="memoTx" placeholder="${isCorr(a) ? '例：ショー後にこの通路で人が止まる。立ち止まらないよう声かけ' : '例：ショー前に待ち列が近海まで伸びる。誘導スタッフを1人追加'}">${ed ? esc(ed.text) : ''}</textarea>
     <div class="acts"><button class="btn" data-act="sheetClose">閉じる</button>
-      <button class="btn pri" data-act="memoSave" data-area="${a}" data-m="${m}" ${editId?`data-id="${editId}"`:''}>メモを保存</button></div>`;
+      <button class="btn pri" data-act="memoSave" data-area="${a}" ${editId?`data-id="${editId}"`:''}>保存</button></div>`;
   $('#sheet').hidden = false; $('#scrim').hidden = false;
+  cntRefresh();
 }
 function closeSheet(){ $('#sheet').hidden = true; $('#scrim').hidden = true }
+// メモか数えた人数のどちらかがあれば保存。時刻は「記録する時刻」、予想（people・pct）はその時刻の値
 function saveMemo(btn){
-  const text = $('#memoTx').value.trim(); if(!text){ $('#memoTx').focus(); return }
-  if(btn.dataset.id){ const x = MEMOS.find(x=>x.id===btn.dataset.id); if(x){ x.text = text; x.updated = new Date().toISOString() } }
-  else { const a = btn.dataset.area, m = +btn.dataset.m, k = ORDER.indexOf(a), v = areaCnt(RES,m,k);
-    MEMOS.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6), date:DATE, area:a, t:RES.T0+m,
-      people:Math.round(v), pct:Math.round(v/RES.cap[k]*100), weather:SIMC.weather, mult:SIMC.mult, text, created:new Date().toISOString()}) }
+  const text = $('#memoTx').value.trim(), count = CNT.touched ? CNT.n : null;
+  if(!text && count==null){ $('#memoTx').focus(); return }
+  const [h,mi] = ($('#cntT').value || '').split(':').map(Number);
+  const a = btn.dataset.area, k = ORDER.indexOf(a);
+  const t = isFinite(h) && isFinite(mi) ? Math.max(RES.T0, Math.min(RES.T0+RES.M-1, h*60+mi)) : RES.T0+curM();
+  const v = cntPred(a, t), pred = {t, people:Math.round(v), pct:Math.round(v/RES.cap[k]*100)};
+  if(btn.dataset.id){ const x = MEMOS.find(x=>x.id===btn.dataset.id);
+    if(x) Object.assign(x, pred, {text, count, updated:new Date().toISOString()}) }
+  else MEMOS.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6), date:DATE, area:a, ...pred,
+      weather:SIMC.weather, mult:SIMC.mult, text, count, created:new Date().toISOString()});
   memoSave(); closeSheet(); renderBadges(); if(VIEW==='memo') renderMemo();
+  LASTM = -1; draw(true);
 }
 
 /* ---------- 混雑予想 ---------- */
@@ -331,8 +366,9 @@ function renderMemo(){
       <button class="btn" data-act="memoCopy" ${list.length?'':'disabled'}>文字でコピー</button></div>
     ${list.length ? list.map(x=>{ const L = levelOf(x.pct/100);
       return `<div class="card memo"><div class="h">${ab(x.area)}<b>${AREAS[x.area].name}</b>
-          <span class="num">${dateLabel(x.date)} ${fmt(x.t)}</span><span class="lvl l${L}">${x.pct}%・${num(x.people)}人</span></div>
-        <div class="tx">${esc(x.text)}</div>
+          <span class="num">${dateLabel(x.date)} ${fmt(x.t)}</span><span class="lvl l${L}">予想 ${x.pct}%・${num(x.people)}人</span></div>
+        ${x.count!=null ? `<div class="cntline">数えた <b class="num">${num(x.count)}</b>人（予想の${x.people ? Math.round(x.count/x.people*100) : '—'}%）</div>` : ''}
+        ${x.text ? `<div class="tx">${esc(x.text)}</div>` : ''}
         <div class="meta">${wxLabel(x.weather)}${x.mult!==1?`・入館×${x.mult}`:''}の予想で記録</div>
         <div class="acts"><button class="btn" data-act="memoMap" data-id="${x.id}">マップで見る</button>
           <button class="btn" data-act="memoEdit" data-id="${x.id}">直す</button>
@@ -341,7 +377,8 @@ function renderMemo(){
 }
 function memoText(){
   return MEMOS.filter(x=>MEMO_FILTER==='all' || x.date===DATE).sort((p,q)=>p.date.localeCompare(q.date) || p.t-q.t)
-    .map(x=>`【${dateLabel(x.date)} ${fmt(x.t)} ${AREAS[x.area].name}（${x.pct}%・${wxLabel(x.weather)}）】\n${x.text}`).join('\n\n');
+    .map(x=>`【${dateLabel(x.date)} ${fmt(x.t)} ${AREAS[x.area].name}（予想${x.pct}%・${x.people}人・${wxLabel(x.weather)}）】`
+      + (x.count!=null ? `\n数えた ${x.count}人` : '') + (x.text ? `\n${x.text}` : '')).join('\n\n');
 }
 async function memoGo(id){
   const x = MEMOS.find(x=>x.id===id); if(!x) return;
@@ -412,8 +449,16 @@ function renderSettings(){
   const slots = tenMin();
   $('#v-settings').innerHTML = `<h2>設定<small>数字はすべて仮。このブラウザに保存</small></h2>
     <details class="card" open><summary>基本</summary><div class="body">
-      ${fld('入館者数の倍率','mult',' 倍',{min:.1,max:3,step:.1})}
+      ${fld('入館者数の倍率（すべての日）','mult',' 倍',{min:.1,max:3,step:.1})}
       ${fld('乱数の種（変えると別の1日になる）','seed','',{min:1})}
+    </div></details>
+    <details class="card" data-card="daymult"><summary>来館が増える・減る日</summary><div class="body">
+      <p class="note">水族館の回答：来館は車が一番多く、福岡マラソンの日は道路が使えず目に見えて減った。こうした日を日付ごとに登録すると、その日だけ入館者数に倍率をかけます（上の「すべての日」の倍率とかけ合わせ）。</p>
+      <div class="f"><span>${dateLabel(DATE)} の倍率</span><span class="u"><input type="number" inputmode="decimal" id="dmMult" min="0.1" max="3" step="0.05" value="${dayMultOf(DATE)}"> 倍</span></div>
+      <div class="f col"><span>理由（例：福岡マラソン）</span><input type="text" id="dmNote" maxlength="40" value="${esc(SIMC.dayMult?.[DATE]?.note || '')}"></div>
+      ${Object.keys(SIMC.dayMult||{}).length ? `<p class="note">登録した日</p>
+      ${Object.entries(SIMC.dayMult).sort(([a],[b])=>a.localeCompare(b)).map(([d,o])=>`<div class="f"><span>${d.slice(0,4)}年 ${dateLabel(d)}　×${o.mult}${o.note?`　${esc(o.note)}`:''}</span>
+        <span class="u"><button class="btn sq" data-act="dmGo" data-d="${d}">表示</button><button class="btn sq danger" data-act="dmDel" data-d="${d}" aria-label="${d}の倍率を消す">消す</button></span></div>`).join('')}` : ''}
     </div></details>
     <details class="card"><summary>通路を歩く</summary><div class="body">
       <p class="note">通路の長さ・幅は地図から読み取った値（水族館から狭いと聞いた所は幅を上書き）。混むほど遅くなり、上限の密度になると通路に入れず手前で止まります。</p>
@@ -421,7 +466,7 @@ function renderSettings(){
       ${fld('通路に入れる上限の密度','walk.jam',' 人/㎡',{min:1,max:5,step:.5})}
     </div></details>
     <details class="card"><summary>雨の日</summary><div class="body">
-      <p class="note">水族館の回答：アイランドは外なので、雨の日は屋根のある所や室内の展示に人が固まる。</p>
+      <p class="note">水族館の回答：アイランドは外なので、雨の日は屋根のある所や室内の展示に人が固まる。人の数自体は変わらず、雨の当たらない内側に寄って混む（そのため立ち寄る人は初期値100%）。</p>
       <div class="f"><span>外のエリア</span>${areaSel('rain.area', noS)}</div>
       ${fld('そのエリアに立ち寄る人','rain.visit',' %',{pct:1,max:100})}
       ${fld('目安人数（屋根の下に固まる）','rain.cap',' %',{pct:1,max:100})}
@@ -473,7 +518,7 @@ function exportCsv(){
   const mx = (t, f) => { let b = 0; for(let m=Math.max(0,t-T0); m<Math.min(M,t-T0+10); m++) b = Math.max(b, f(m)); return b };
   const lines = [['時刻','入館（仮・10分）','館内','通路を移動中', ...cols.map(k=>(isCorr(ORDER[k])?'通路：':'')+AREAS[ORDER[k]].name), 'ショープール待ち列', `うち${AREAS[SIMC.pool.spill].name}`].join(',')];
   for(let t=Math.floor(T0/10)*10; t<T0+M; t+=10)
-    lines.push([fmt(t), bySlot[t] ? Math.round(bySlot[t].n*SIMC.mult) : '', mx(t,m=>inside(RES,m)), mx(t,m=>walking(RES,m)), ...cols.map(k=>Math.round(mx(t,m=>areaCnt(RES,m,k)))),
+    lines.push([fmt(t), bySlot[t] ? Math.round(bySlot[t].n*simMult()) : '', mx(t,m=>inside(RES,m)), mx(t,m=>walking(RES,m)), ...cols.map(k=>Math.round(mx(t,m=>areaCnt(RES,m,k)))),
       mx(t,m=>queueLen(RES,m)), mx(t,m=>RES.cnt[m*NN+N_QX])].join(','));
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['\ufeff'+lines.join('\r\n')], {type:'text/csv'}));
@@ -538,6 +583,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
   document.addEventListener('click', async e=>{
     const b = e.target.closest('button'); if(!b) return;
     if(b.dataset.floor) return showFloor(b.dataset.floor);
+    if(b.dataset.cnt!=null){ const d = +b.dataset.cnt; CNT.n = d===0 ? 0 : Math.max(0, CNT.n+d); CNT.touched = true; return cntRefresh() }
     if(b.dataset.wx){ if(b.dataset.wx!==SIMC.weather){ SIMC.weather = b.dataset.wx; simSave(); runNow() } return }
     if(b.dataset.mf){ MEMO_FILTER = b.dataset.mf; return renderMemo() }
     if(b.dataset.wf){ WARN_FILTER = b.dataset.wf; return renderForecast() }
@@ -559,6 +605,9 @@ document.addEventListener('DOMContentLoaded', ()=>{
     if(act==='baseSet'){ setBase(); renderForecast() }
     if(act==='baseClr'){ BASE = null; renderForecast() }
     if(act==='csv') exportCsv();
+    if(act==='cntNow'){ const d = new Date(); $('#cntT').value = `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; return cntRefresh() }
+    if(act==='dmGo') return goDay(b.dataset.d);
+    if(act==='dmDel'){ delete SIMC.dayMult[b.dataset.d]; $('#v-settings').dataset.key = ''; simSave(); return runNow() }
     if(['rUp','rDown','rDel','rAdd','rReset'].includes(act)){
       if(act==='rReset' && !confirm('順路を初期値に戻しますか？（滞在時間などの数字はそのまま）')) return;
       return routeEdit(act, b.dataset.a) }
@@ -568,6 +617,13 @@ document.addEventListener('DOMContentLoaded', ()=>{
   document.addEventListener('change', e=>{
     const el = e.target;
     if(el.id==='dateIn') return goDay(el.value);
+    if(el.id==='cntT') return cntRefresh();
+    if(el.id==='dmMult' || el.id==='dmNote'){
+      const v = +$('#dmMult').value, note = $('#dmNote').value.trim();
+      if(!isFinite(v) || v<=0) return;
+      SIMC.dayMult ??= {};
+      if(v===1 && !note) delete SIMC.dayMult[DATE]; else SIMC.dayMult[DATE] = {mult:v, note};
+      $('#v-settings').dataset.key = ''; simSave(); return runNow() }
     if(el.dataset.k){ let v = el.tagName==='SELECT' ? el.value : +el.value;
       if(el.tagName!=='SELECT'){ if(!isFinite(v) || el.value==='') return; if(el.dataset.pct!==undefined) v = v/100 }
       setPath(SIMC, el.dataset.k, v);
