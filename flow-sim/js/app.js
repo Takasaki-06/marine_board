@@ -358,17 +358,58 @@ const inp = (k, opt={}) => { const v = getPath(SIMC, k);
 const fld = (label, k, unit, opt) => `<div class="f"><span>${label}</span><span class="u">${inp(k,opt)}${unit}</span></div>`;
 const areaSel = (k, list) => `<select data-k="${k}">${list.map(a=>`<option value="${a}" ${getPath(SIMC,k)===a?'selected':''}>${AREAS[a].name}</option>`).join('')}</select>`;
 const tmIn = k => `<input type="time" data-tm="${k}" value="${fmt(getPath(SIMC,k)).padStart(5,'0')}">`;
+
+/* ---------- 順路の編集（並べ替え・追加・外す） ---------- */
+// レストランは昼食の設定で寄るので順路には入れない
+const ROUTE_OK = STOP_LIST.filter(a=>a!=='R');
+// 展示を見る時間の目安：順路の各立ち寄り先の 平均滞在 × 立ち寄る割合 の合計（歩く時間・ショー・昼食は含まない）
+function routeSumText(){
+  const r = SIMC.route, min = r.reduce((s,a)=>s+SIMC.stops[a].dwell*SIMC.stops[a].visit, 0);
+  return `順路 ${r.length}か所・展示を見る時間の目安 約${Math.round(min)}分（歩く時間・ショー・昼食は含まない）`;
+}
+function routeEdit(act, a){
+  const r = SIMC.route.slice(), i = r.indexOf(a);
+  if(act==='rUp' && i>0) [r[i-1], r[i]] = [r[i], r[i-1]];
+  else if(act==='rDown' && i>=0 && i<r.length-1) [r[i+1], r[i]] = [r[i], r[i+1]];
+  else if(act==='rDel' && i>=0){ if(r.length<=1) return; r.splice(i,1) }
+  else if(act==='rAdd' && i<0 && ROUTE_OK.includes(a)){
+    // 最後がショップなら、その手前に入れる（ショップに寄ってから出口、を保つ）
+    if(r.at(-1)==='L') r.splice(r.length-1, 0, a); else r.push(a);
+  }
+  else if(act==='rReset') r.splice(0, r.length, ...SIM_DEFAULTS.route);
+  else return;
+  SIMC.route = r; $('#v-settings').dataset.key = ''; simSave(); runNow();
+}
+const stopInputs = a => `<div class="g">
+      <label>平均滞在<span>${inp(`stops.${a}.dwell`,{min:1})} 分</span></label>
+      ${a==='R' ? '<label>立ち寄る<span>上の昼食</span></label>' : `<label>立ち寄る<span>${inp(`stops.${a}.visit`,{pct:1,max:100})} %</span></label>`}
+      <label>1分に入れる<span>${inp(`stops.${a}.flow`,{min:1})} 人</span></label></div>`;
+function routeCard(){
+  const r = SIMC.route, out = ROUTE_OK.filter(a=>!r.includes(a));
+  const nm = a => `${ab(STOPS[a].z)}${esc(STOPS[a].name)}${a==='S'?' <small class="muted">ショー以外の時間</small>':''}`;
+  const btn = (act, a, label, aria, dis) => `<button class="btn sq" data-act="${act}" data-a="${a}" aria-label="${esc(aria)}" ${dis?'disabled':''}>${label}</button>`;
+  return `<details class="card" data-card="route"><summary>順路と立ち寄り先</summary><div class="body">
+      <p class="note">入館者はこの順に回ります（「立ち寄る」の割合で飛ばす人もいます）。▲▼で順番を入れ替え、「外す」で順路から抜きます。初期値は水族館の回答（近海30分→森10分→大水槽30分→かいじゅう30分→深海5分→スナメリ5分→クラゲ5分→奄美15分→水鳥5分→ショップ）。</p>
+      <p class="sum" id="routeSum">${routeSumText()}</p>
+      <ol class="route">${r.map((a,i)=>`<li class="ar">
+        <div class="rh"><span class="no num">${i+1}</span><span class="nm">${nm(a)}</span>
+          <span class="ops">${btn('rUp',a,'▲',`${STOPS[a].name}を1つ前へ`,i===0)}${btn('rDown',a,'▼',`${STOPS[a].name}を1つ後へ`,i===r.length-1)}${btn('rDel',a,'外す',`${STOPS[a].name}を順路から外す`,r.length<=1)}</span></div>
+        ${stopInputs(a)}</li>`).join('')}</ol>
+      ${out.length ? `<p class="note">順路に入っていない立ち寄り先（「追加」で順路に入ります。最後がショップならその手前に入ります）</p>
+      ${out.map(a=>`<div class="ar"><div class="rh"><span class="nm">${nm(a)}</span><span class="ops">${btn('rAdd',a,'追加',`${STOPS[a].name}を順路に追加`)}</span></div></div>`).join('')}` : ''}
+      <div class="ar"><div class="rh"><span class="nm">${nm('R')}</span><small class="muted">順路とは別に、昼食の時刻に寄る</small></div>${stopInputs('R')}</div>
+      <div class="bar2"><button class="btn" data-act="rReset">順路を初期値に戻す</button></div>
+    </div></details>`;
+}
+
 function renderSettings(){
   const key = DATE+'|'+KUBUN; if($('#v-settings').dataset.key===key) return;
   $('#v-settings').dataset.key = key;
+  // 描き直しても、開いていたカードは開いたままにする
+  const wasOpen = new Set([...document.querySelectorAll('#v-settings details[open] > summary')].map(s=>s.textContent));
   const evs = []; for(const e of simEvents()){ let g = evs.find(x=>x.name===e.name); if(!g) evs.push(g = {...e, times:[]}); g.times.push(e.st) }
   const noS = ZONES.filter(a=>a!=='S');
   const slots = tenMin();
-  const stopRow = a => { const z = STOPS[a].z;
-    return `<div class="ar"><div class="nm">${ab(z)}${esc(STOPS[a].name)} <small class="muted">${a}</small>${a==='S'?' <small class="muted">ショー以外の時間</small>':''}</div><div class="g">
-      <label>平均滞在<span>${inp(`stops.${a}.dwell`,{min:1})} 分</span></label>
-      ${a==='R' ? '<label>立ち寄る<span>下の昼食</span></label>' : `<label>立ち寄る<span>${inp(`stops.${a}.visit`,{pct:1,max:100})} %</span></label>`}
-      <label>1分に入れる<span>${inp(`stops.${a}.flow`,{min:1})} 人</span></label></div></div>` };
   $('#v-settings').innerHTML = `<h2>設定<small>数字はすべて仮。このブラウザに保存</small></h2>
     <details class="card" open><summary>基本</summary><div class="body">
       ${fld('入館者数の倍率','mult',' 倍',{min:.1,max:3,step:.1})}
@@ -407,12 +448,7 @@ function renderSettings(){
       <div class="f"><span>いちばん多い時刻</span><span class="u">${tmIn('meal.at')}</span></div>
       ${fld('時刻のばらつき','meal.spread',' 分',{min:5,max:120,step:5})}
     </div></details>
-    <details class="card"><summary>順路と立ち寄り先</summary><div class="body">
-      <p class="note">初期値は水族館の回答の順路と滞在時間（近海30分→森10分→大水槽30分→かいじゅう30分→深海5分→スナメリ5分→クラゲ5分→奄美15分→水鳥5分）。最後にショップに寄って出口へ。</p>
-      <div class="f col"><span>順路（記号をカンマ区切り）</span><input type="text" id="routeIn" value="${SIMC.route.join(', ')}"></div>
-      <p class="note">記号：${STOP_LIST.map(a=>`${a}＝${esc(STOPS[a].name)}`).join('、')}</p>
-      ${[...new Set([...SIMC.route, ...STOP_LIST])].map(stopRow).join('')}
-    </div></details>
+    ${routeCard()}
     <details class="card"><summary>エリアの目安人数</summary><div class="body">
       <p class="note">混雑の判定（目安の60%からやや混雑、90%から混雑）と入りにくさに使います。ショープールは席数。通路は密度${CORR_DEN}人/㎡のときの人数。</p>
       ${noS.map(z=>fld(`${ab(z)}${AREAS[z].name}`, `cap.${z}`, ' 人', {min:1,step:10})).join('')}
@@ -429,6 +465,7 @@ function renderSettings(){
       <div class="bar2"><button class="btn" data-act="csv">結果をCSVで保存</button><button class="btn danger" data-act="reset">設定を初期値に戻す</button></div>
       <p class="note">CSV：10分ごとの館内・エリア別・狭い通路の最大人数、通路を移動中、待ち列。</p>
     </div>`;
+  document.querySelectorAll('#v-settings details > summary').forEach(s=>{ if(wasOpen.has(s.textContent)) s.parentElement.open = true });
 }
 function exportCsv(){
   const {T0, M} = RES, cols = ORDER.filter(a=>!isCorr(a) || CORR[a].hot).map(a=>PIDX[a]);
@@ -522,6 +559,9 @@ document.addEventListener('DOMContentLoaded', ()=>{
     if(act==='baseSet'){ setBase(); renderForecast() }
     if(act==='baseClr'){ BASE = null; renderForecast() }
     if(act==='csv') exportCsv();
+    if(['rUp','rDown','rDel','rAdd','rReset'].includes(act)){
+      if(act==='rReset' && !confirm('順路を初期値に戻しますか？（滞在時間などの数字はそのまま）')) return;
+      return routeEdit(act, b.dataset.a) }
     if(act==='ovClr'){ delete SIM_OVER[DATE]; $('#v-settings').dataset.key = ''; simSave(); runNow() }
     if(act==='reset' && confirm('シミュレーションの設定を初期値に戻しますか？（メモは消えません）')){ simReset(); $('#v-settings').dataset.key = ''; runNow() }
   });
@@ -530,17 +570,13 @@ document.addEventListener('DOMContentLoaded', ()=>{
     if(el.id==='dateIn') return goDay(el.value);
     if(el.dataset.k){ let v = el.tagName==='SELECT' ? el.value : +el.value;
       if(el.tagName!=='SELECT'){ if(!isFinite(v) || el.value==='') return; if(el.dataset.pct!==undefined) v = v/100 }
-      setPath(SIMC, el.dataset.k, v); return changed() }
+      setPath(SIMC, el.dataset.k, v);
+      if(el.dataset.k.startsWith('stops.') && $('#routeSum')) $('#routeSum').textContent = routeSumText();
+      return changed() }
     if(el.dataset.ev){ const v = +el.value; if(!isFinite(v) || el.value==='') return;
       const o = SIMC.ev[el.dataset.ev] ??= {}; o[el.dataset.fl] = el.dataset.fl==='rate' ? v/100 : v; return changed() }
     if(el.dataset.tm){ const [h,mi] = el.value.split(':').map(Number); if(!isFinite(h) || !isFinite(mi)) return;
       setPath(SIMC, el.dataset.tm, h*60+mi); return changed() }
-    if(el.id==='routeIn'){
-      const byK = Object.fromEntries(STOP_LIST.map(a=>[a.toUpperCase(), a]));
-      const r = el.value.split(/[,、\s]+/).map(x=>byK[x.trim().toUpperCase()]).filter(Boolean);
-      if(r.length){ SIMC.route = [...new Set(r)]; $('#v-settings').dataset.key = ''; simSave(); runNow() }
-      return;
-    }
     if(el.dataset.slot){ const v = Math.max(0, Math.round(+el.value)); if(!isFinite(v) || el.value==='') return;
       (SIM_OVER[DATE] ??= {})[el.dataset.slot] = v; el.classList.add('ed'); changed() }
   });
