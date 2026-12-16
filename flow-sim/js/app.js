@@ -1,5 +1,5 @@
 /* =========================================================
-   画面：人の流れ（マップ）・混雑予想・メモ・設定
+   画面：人の流れ（マップ）・混雑予想・メモ（設定はアプリ側：js/settings.js）
    計算は js/sim.js。ここは表示と操作だけ
    ========================================================= */
 
@@ -38,16 +38,12 @@ function buildOffsets(N){
     OFF[2*i] = Math.cos(a)*r; OFF[2*i+1] = Math.sin(a)*r }
 }
 /* ---------- 計算し直す ---------- */
-let _runT = null;
 function runNow(){
-  clearTimeout(_runT);
   RES = simulate(); buildOffsets(RES.N); WARN = simWarnings(RES);
   TF = Math.max(OPEN, Math.min(CLOSE-1, TF)); LASTM = -1;
   renderTop(); renderSpark(); renderBadges(); renderView(); draw(true);
 }
-const rerun = (delay=150) => { clearTimeout(_runT); _runT = setTimeout(runNow, delay) };
-function changed(){ simSave(); rerun() }
-function goDay(s){ if(!s) return; setDay(s); simSave(); $('#v-settings').dataset.key = ''; runNow() }
+function goDay(s){ if(!s) return; setDay(s); simSave(); runNow() }
 
 /* ---------- 上部 ---------- */
 function renderTop(){
@@ -275,7 +271,7 @@ function openArea(a, t=null, editId=null){
   const prev = MEMOS.filter(x=>x.area===a && x.date===DATE && x.id!==editId).sort((p,q)=>p.t-q.t);
   $('#sheet').innerHTML = `<div class="grab"></div>
     <h3 id="sheetTitle">${ab(a)}${AREAS[a].name}</h3>
-    <div class="sub">${dateLabel(DATE)} ${fmt(RES.T0+m)}・${floorsOf(a).join('・')}・${wxLabel(SIMC.weather)}${SIMC.mult!==1?`・入館×${SIMC.mult}`:''}${isCorr(a)?'・通路':''}</div>
+    <div class="sub">${dateLabel(DATE)} ${fmt(RES.T0+m)}・${floorsOf(a).join('・')}・${wxLabel(SIMC.weather)}${simMult()!==1?`・入館×${+simMult().toFixed(2)}`:''}${isCorr(a)?'・通路':''}</div>
     ${AREAS[a].focus ? `<p class="note">${esc(AREAS[a].focus)}</p>` : ''}
     <div class="big"><b class="num">${num(v)}人</b>${isCorr(a)
       ? `<span>密度 <b class="num" style="font-size:18px">${denTx(k,m)}</b>（${num(RES.cap[k]/CORR_DEN)}㎡）</span>`
@@ -304,7 +300,7 @@ function saveMemo(btn){
   if(btn.dataset.id){ const x = MEMOS.find(x=>x.id===btn.dataset.id);
     if(x) Object.assign(x, pred, {text, count, updated:new Date().toISOString()}) }
   else MEMOS.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6), date:DATE, area:a, ...pred,
-      weather:SIMC.weather, mult:SIMC.mult, text, count, created:new Date().toISOString()});
+      weather:SIMC.weather, mult:+simMult().toFixed(2), text, count, created:new Date().toISOString()});
   memoSave(); closeSheet(); renderBadges(); if(VIEW==='memo') renderMemo();
   LASTM = -1; draw(true);
 }
@@ -337,7 +333,7 @@ function renderForecast(){
     : '<div class="card empty">この日はショープールのショーがありません</div>';
   // 比較
   o += `<h2>比較</h2><div class="card" style="display:grid;gap:8px">
-    <p class="note">${BASE ? `基準：${esc(BASE.label)}${baseOk() ? '' : '（日付・営業時間が違うため比べられません）'}` : '今の結果を基準にしてから、天気・入館者数・参加率などを変えると、最大値を並べて比べられます。'}</p>
+    <p class="note">${BASE ? `基準：${esc(BASE.label)}${baseOk() ? '' : '（日付・営業時間が違うため比べられません）'}` : '今の結果を基準にしてから天気（晴れ・雨）を切り替えると、最大値を並べて比べられます。'}</p>
     <div class="bar2"><button class="btn" data-act="baseSet">今の結果を基準にする</button>${BASE?'<button class="btn" data-act="baseClr">比較をやめる</button>':''}</div>`;
   if(baseOk()){
     const mx = (r,k) => { let b = 0; for(let m=0;m<r.M;m++) b = Math.max(b, areaCnt(r,m,k)/r.cap[k]); return b };
@@ -349,12 +345,16 @@ function renderForecast(){
       ${ORDER.filter(a=>!isCorr(a) || CORR[a].hot).map(a=>{ const k = PIDX[a]; return row(`${ab(a)}${AREAS[a].short}`, mx(BASE,k)*100, mx(RES,k)*100, v=>pct(v/100)) }).join('')}
       </tbody></table>`;
   }
-  $('#v-forecast').innerHTML = o + '</div>';
+  o += '</div>';
+  o += `<h2>結果を保存</h2><div class="card" style="display:grid;gap:8px">
+    <div class="bar2"><button class="btn" data-act="csv">結果をCSVで保存</button></div>
+    <p class="note">10分ごとの館内・エリア別・狭い通路の最大人数、通路を移動中、待ち列。</p></div>`;
+  $('#v-forecast').innerHTML = o;
 }
 const baseOk = () => BASE && RES && BASE.date===DATE && BASE.T0===RES.T0 && BASE.M===RES.M;
 function setBase(){
   BASE = {date:DATE, T0:RES.T0, M:RES.M, NP:RES.NP, cnt:RES.cnt.slice(), pc:RES.pc.slice(), cap:RES.cap.slice(), spill:RES.spill,
-    label:`${dateLabel(DATE)}・${wxLabel(SIMC.weather)}・入館×${SIMC.mult}`};
+    label:`${dateLabel(DATE)}・${wxLabel(SIMC.weather)}`};
 }
 
 /* ---------- メモ ---------- */
@@ -383,135 +383,11 @@ function memoText(){
 async function memoGo(id){
   const x = MEMOS.find(x=>x.id===id); if(!x) return;
   if(x.date!==DATE) goDay(x.date);
-  if(x.weather!==SIMC.weather || x.mult!==SIMC.mult){ SIMC.weather = x.weather; SIMC.mult = x.mult; simSave(); runNow() }
+  if(x.weather!==SIMC.weather){ SIMC.weather = x.weather; simSave(); runNow() }
   showOnMap(x.area, x.t);
 }
 
-/* ---------- 設定 ---------- */
-const getPath = (o, k) => k.split('.').reduce((x,p)=>x?.[p], o);
-function setPath(o, k, v){ const ps = k.split('.'), last = ps.pop(); ps.reduce((x,p)=>x[p] ??= {}, o)[last] = v }
-const inp = (k, opt={}) => { const v = getPath(SIMC, k);
-  return `<input type="number" inputmode="decimal" data-k="${k}" ${opt.pct?'data-pct':''} value="${opt.pct ? Math.round(v*100) : v}" min="${opt.min ?? 0}" ${opt.max!=null?`max="${opt.max}"`:''} step="${opt.step ?? 1}">` };
-const fld = (label, k, unit, opt) => `<div class="f"><span>${label}</span><span class="u">${inp(k,opt)}${unit}</span></div>`;
-const areaSel = (k, list) => `<select data-k="${k}">${list.map(a=>`<option value="${a}" ${getPath(SIMC,k)===a?'selected':''}>${AREAS[a].name}</option>`).join('')}</select>`;
-const tmIn = k => `<input type="time" data-tm="${k}" value="${fmt(getPath(SIMC,k)).padStart(5,'0')}">`;
-
-/* ---------- 順路の編集（並べ替え・追加・外す） ---------- */
-// レストランは昼食の設定で寄るので順路には入れない
-const ROUTE_OK = STOP_LIST.filter(a=>a!=='R');
-// 展示を見る時間の目安：順路の各立ち寄り先の 平均滞在 × 立ち寄る割合 の合計（歩く時間・ショー・昼食は含まない）
-function routeSumText(){
-  const r = SIMC.route, min = r.reduce((s,a)=>s+SIMC.stops[a].dwell*SIMC.stops[a].visit, 0);
-  return `順路 ${r.length}か所・展示を見る時間の目安 約${Math.round(min)}分（歩く時間・ショー・昼食は含まない）`;
-}
-function routeEdit(act, a){
-  const r = SIMC.route.slice(), i = r.indexOf(a);
-  if(act==='rUp' && i>0) [r[i-1], r[i]] = [r[i], r[i-1]];
-  else if(act==='rDown' && i>=0 && i<r.length-1) [r[i+1], r[i]] = [r[i], r[i+1]];
-  else if(act==='rDel' && i>=0){ if(r.length<=1) return; r.splice(i,1) }
-  else if(act==='rAdd' && i<0 && ROUTE_OK.includes(a)){
-    // 最後がショップなら、その手前に入れる（ショップに寄ってから出口、を保つ）
-    if(r.at(-1)==='L') r.splice(r.length-1, 0, a); else r.push(a);
-  }
-  else if(act==='rReset') r.splice(0, r.length, ...SIM_DEFAULTS.route);
-  else return;
-  SIMC.route = r; $('#v-settings').dataset.key = ''; simSave(); runNow();
-}
-const stopInputs = a => `<div class="g">
-      <label>平均滞在<span>${inp(`stops.${a}.dwell`,{min:1})} 分</span></label>
-      ${a==='R' ? '<label>立ち寄る<span>上の昼食</span></label>' : `<label>立ち寄る<span>${inp(`stops.${a}.visit`,{pct:1,max:100})} %</span></label>`}
-      <label>1分に入れる<span>${inp(`stops.${a}.flow`,{min:1})} 人</span></label></div>`;
-function routeCard(){
-  const r = SIMC.route, out = ROUTE_OK.filter(a=>!r.includes(a));
-  const nm = a => `${ab(STOPS[a].z)}${esc(STOPS[a].name)}${a==='S'?' <small class="muted">ショー以外の時間</small>':''}`;
-  const btn = (act, a, label, aria, dis) => `<button class="btn sq" data-act="${act}" data-a="${a}" aria-label="${esc(aria)}" ${dis?'disabled':''}>${label}</button>`;
-  return `<details class="card" data-card="route"><summary>順路と立ち寄り先</summary><div class="body">
-      <p class="note">入館者はこの順に回ります（「立ち寄る」の割合で飛ばす人もいます）。▲▼で順番を入れ替え、「外す」で順路から抜きます。初期値は水族館の回答（近海30分→森10分→大水槽30分→かいじゅう30分→深海5分→スナメリ5分→クラゲ5分→奄美15分→水鳥5分→ショップ）。</p>
-      <p class="sum" id="routeSum">${routeSumText()}</p>
-      <ol class="route">${r.map((a,i)=>`<li class="ar">
-        <div class="rh"><span class="no num">${i+1}</span><span class="nm">${nm(a)}</span>
-          <span class="ops">${btn('rUp',a,'▲',`${STOPS[a].name}を1つ前へ`,i===0)}${btn('rDown',a,'▼',`${STOPS[a].name}を1つ後へ`,i===r.length-1)}${btn('rDel',a,'外す',`${STOPS[a].name}を順路から外す`,r.length<=1)}</span></div>
-        ${stopInputs(a)}</li>`).join('')}</ol>
-      ${out.length ? `<p class="note">順路に入っていない立ち寄り先（「追加」で順路に入ります。最後がショップならその手前に入ります）</p>
-      ${out.map(a=>`<div class="ar"><div class="rh"><span class="nm">${nm(a)}</span><span class="ops">${btn('rAdd',a,'追加',`${STOPS[a].name}を順路に追加`)}</span></div></div>`).join('')}` : ''}
-      <div class="ar"><div class="rh"><span class="nm">${nm('R')}</span><small class="muted">順路とは別に、昼食の時刻に寄る</small></div>${stopInputs('R')}</div>
-      <div class="bar2"><button class="btn" data-act="rReset">順路を初期値に戻す</button></div>
-    </div></details>`;
-}
-
-function renderSettings(){
-  const key = DATE+'|'+KUBUN; if($('#v-settings').dataset.key===key) return;
-  $('#v-settings').dataset.key = key;
-  // 描き直しても、開いていたカードは開いたままにする
-  const wasOpen = new Set([...document.querySelectorAll('#v-settings details[open] > summary')].map(s=>s.textContent));
-  const evs = []; for(const e of simEvents()){ let g = evs.find(x=>x.name===e.name); if(!g) evs.push(g = {...e, times:[]}); g.times.push(e.st) }
-  const noS = ZONES.filter(a=>a!=='S');
-  const slots = tenMin();
-  $('#v-settings').innerHTML = `<h2>設定<small>数字はすべて仮。このブラウザに保存</small></h2>
-    <details class="card" open><summary>基本</summary><div class="body">
-      ${fld('入館者数の倍率（すべての日）','mult',' 倍',{min:.1,max:3,step:.1})}
-      ${fld('乱数の種（変えると別の1日になる）','seed','',{min:1})}
-    </div></details>
-    <details class="card" data-card="daymult"><summary>来館が増える・減る日</summary><div class="body">
-      <p class="note">水族館の回答：来館は車が一番多く、福岡マラソンの日は道路が使えず目に見えて減った。こうした日を日付ごとに登録すると、その日だけ入館者数に倍率をかけます（上の「すべての日」の倍率とかけ合わせ）。</p>
-      <div class="f"><span>${dateLabel(DATE)} の倍率</span><span class="u"><input type="number" inputmode="decimal" id="dmMult" min="0.1" max="3" step="0.05" value="${dayMultOf(DATE)}"> 倍</span></div>
-      <div class="f col"><span>理由（例：福岡マラソン）</span><input type="text" id="dmNote" maxlength="40" value="${esc(SIMC.dayMult?.[DATE]?.note || '')}"></div>
-      ${Object.keys(SIMC.dayMult||{}).length ? `<p class="note">登録した日</p>
-      ${Object.entries(SIMC.dayMult).sort(([a],[b])=>a.localeCompare(b)).map(([d,o])=>`<div class="f"><span>${d.slice(0,4)}年 ${dateLabel(d)}　×${o.mult}${o.note?`　${esc(o.note)}`:''}</span>
-        <span class="u"><button class="btn sq" data-act="dmGo" data-d="${d}">表示</button><button class="btn sq danger" data-act="dmDel" data-d="${d}" aria-label="${d}の倍率を消す">消す</button></span></div>`).join('')}` : ''}
-    </div></details>
-    <details class="card"><summary>通路を歩く</summary><div class="body">
-      <p class="note">通路の長さ・幅は地図から読み取った値（水族館から狭いと聞いた所は幅を上書き）。混むほど遅くなり、上限の密度になると通路に入れず手前で止まります。</p>
-      ${fld('空いているときの歩く速さ','walk.speed',' m/分',{min:10,max:90,step:5})}
-      ${fld('通路に入れる上限の密度','walk.jam',' 人/㎡',{min:1,max:5,step:.5})}
-    </div></details>
-    <details class="card"><summary>雨の日</summary><div class="body">
-      <p class="note">水族館の回答：アイランドは外なので、雨の日は屋根のある所や室内の展示に人が固まる。人の数自体は変わらず、雨の当たらない内側に寄って混む（そのため立ち寄る人は初期値100%）。</p>
-      <div class="f"><span>外のエリア</span>${areaSel('rain.area', noS)}</div>
-      ${fld('そのエリアに立ち寄る人','rain.visit',' %',{pct:1,max:100})}
-      ${fld('目安人数（屋根の下に固まる）','rain.cap',' %',{pct:1,max:100})}
-      ${fld('アイランドの通路の幅','rain.width',' %',{pct:1,max:100})}
-      ${fld('室内の展示の滞在','rain.dwell',' 倍',{min:1,max:2,step:.05})}
-    </div></details>
-    <details class="card"><summary>ショープール</summary><div class="body">
-      ${fld('席数','pool.seats',' 人',{min:1,step:50})}
-      ${fld('開場（開始の何分前）','pool.open',' 分',{max:60})}
-      ${fld('1分に入場できる人数','pool.admit',' 人',{min:1})}
-      ${fld('入口前に並べる人数','pool.front',' 人',{step:10})}
-      <div class="f"><span>並びきれない列のはみ出し先</span>${areaSel('pool.spill', noS)}</div>
-      ${fld('終了後の退場にかかる時間','pool.release',' 分',{min:1})}
-    </div></details>
-    <details class="card"><summary>この日のショー・イベント</summary><div class="body">
-      <p class="note">参加率＝館内にいる人のうち向かう割合（ショープールのショーはまだ見ていない人のうち）。向かい始め＝開始の何分前に動き出すか。</p>
-      ${evs.length ? evs.map(g=>`<div class="ar"><div class="nm">${ab(STOPS[g.area].z)}${esc(g.name)} <small class="muted num">${g.times.map(fmt).join('・')}</small></div>
-        <div class="g"><label>参加率<span><input type="number" inputmode="numeric" data-ev="${esc(g.name)}" data-fl="rate" value="${Math.round(g.rate*100)}" min="0" max="100"> %</span></label>
-          <label>向かい始め<span><input type="number" inputmode="numeric" data-ev="${esc(g.name)}" data-fl="lead" value="${g.lead}" min="1" max="90"> 分前</span></label></div></div>`).join('')
-        : '<p class="muted">この日のイベントはありません</p>'}
-    </div></details>
-    <details class="card"><summary>昼食（レストラン）</summary><div class="body">
-      ${fld('レストランに寄る人','meal.share',' %',{pct:1,max:100})}
-      <div class="f"><span>いちばん多い時刻</span><span class="u">${tmIn('meal.at')}</span></div>
-      ${fld('時刻のばらつき','meal.spread',' 分',{min:5,max:120,step:5})}
-    </div></details>
-    ${routeCard()}
-    <details class="card"><summary>エリアの目安人数</summary><div class="body">
-      <p class="note">混雑の判定（目安の60%からやや混雑、90%から混雑）と入りにくさに使います。ショープールは席数。通路は密度${CORR_DEN}人/㎡のときの人数。</p>
-      ${noS.map(z=>fld(`${ab(z)}${AREAS[z].name}`, `cap.${z}`, ' 人', {min:1,step:10})).join('')}
-    </div></details>
-    <details class="card"><summary>10分毎の入館者（仮）</summary><div class="body">
-      <p class="note">時台ごとの入館者数（${getDay().kind}）を10分に分けた推計です。書き換えると、その値で計算します（倍率をかける前の人数）。</p>
-      <table class="tm10"><thead><tr><th>時刻</th><th>推計</th><th>使う値</th></tr></thead><tbody>
-      ${slots.map(s=>`<tr><td class="num">${fmt(s.t)}</td><td class="num muted">${s.base}</td>
-        <td><input type="number" inputmode="numeric" min="0" class="${s.edited?'ed':''}" data-slot="${s.t}" value="${s.n}"></td></tr>`).join('')}
-      </tbody></table>
-      <div class="bar2"><button class="btn" data-act="ovClr">推計に戻す</button></div>
-    </div></details>
-    <div class="card" style="display:grid;gap:8px">
-      <div class="bar2"><button class="btn" data-act="csv">結果をCSVで保存</button><button class="btn danger" data-act="reset">設定を初期値に戻す</button></div>
-      <p class="note">CSV：10分ごとの館内・エリア別・狭い通路の最大人数、通路を移動中、待ち列。</p>
-    </div>`;
-  document.querySelectorAll('#v-settings details > summary').forEach(s=>{ if(wasOpen.has(s.textContent)) s.parentElement.open = true });
-}
+/* ---------- 結果を CSV で保存 ---------- */
 function exportCsv(){
   const {T0, M} = RES, cols = ORDER.filter(a=>!isCorr(a) || CORR[a].hot).map(a=>PIDX[a]);
   const bySlot = Object.fromEntries(RES.slots.map(s=>[s.t, s]));
@@ -536,12 +412,11 @@ function renderView(){
   if(!RES) return;
   if(VIEW==='forecast') renderForecast();
   if(VIEW==='memo') renderMemo();
-  if(VIEW==='settings') renderSettings();
 }
 function route(){
   const v = (location.hash || '#flow').slice(1);
-  VIEW = ['flow','forecast','memo','settings'].includes(v) ? v : 'flow';
-  for(const x of ['flow','forecast','memo','settings']) $('#v-'+x).hidden = x!==VIEW;
+  VIEW = ['flow','forecast','memo'].includes(v) ? v : 'flow';   // 前の版の #settings などは人の流れへ
+  for(const x of ['flow','forecast','memo']) $('#v-'+x).hidden = x!==VIEW;
   document.querySelectorAll('#tabbar a').forEach(a=>a.classList.toggle('on', a.dataset.v===VIEW));
   $('#player').hidden = VIEW!=='flow'; document.body.classList.toggle('has-player', VIEW==='flow');
   if(VIEW!=='flow' && PLAY) setPlay(false);
@@ -606,35 +481,11 @@ document.addEventListener('DOMContentLoaded', ()=>{
     if(act==='baseClr'){ BASE = null; renderForecast() }
     if(act==='csv') exportCsv();
     if(act==='cntNow'){ const d = new Date(); $('#cntT').value = `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; return cntRefresh() }
-    if(act==='dmGo') return goDay(b.dataset.d);
-    if(act==='dmDel'){ delete SIMC.dayMult[b.dataset.d]; $('#v-settings').dataset.key = ''; simSave(); return runNow() }
-    if(['rUp','rDown','rDel','rAdd','rReset'].includes(act)){
-      if(act==='rReset' && !confirm('順路を初期値に戻しますか？（滞在時間などの数字はそのまま）')) return;
-      return routeEdit(act, b.dataset.a) }
-    if(act==='ovClr'){ delete SIM_OVER[DATE]; $('#v-settings').dataset.key = ''; simSave(); runNow() }
-    if(act==='reset' && confirm('シミュレーションの設定を初期値に戻しますか？（メモは消えません）')){ simReset(); $('#v-settings').dataset.key = ''; runNow() }
   });
   document.addEventListener('change', e=>{
     const el = e.target;
     if(el.id==='dateIn') return goDay(el.value);
     if(el.id==='cntT') return cntRefresh();
-    if(el.id==='dmMult' || el.id==='dmNote'){
-      const v = +$('#dmMult').value, note = $('#dmNote').value.trim();
-      if(!isFinite(v) || v<=0) return;
-      SIMC.dayMult ??= {};
-      if(v===1 && !note) delete SIMC.dayMult[DATE]; else SIMC.dayMult[DATE] = {mult:v, note};
-      $('#v-settings').dataset.key = ''; simSave(); return runNow() }
-    if(el.dataset.k){ let v = el.tagName==='SELECT' ? el.value : +el.value;
-      if(el.tagName!=='SELECT'){ if(!isFinite(v) || el.value==='') return; if(el.dataset.pct!==undefined) v = v/100 }
-      setPath(SIMC, el.dataset.k, v);
-      if(el.dataset.k.startsWith('stops.') && $('#routeSum')) $('#routeSum').textContent = routeSumText();
-      return changed() }
-    if(el.dataset.ev){ const v = +el.value; if(!isFinite(v) || el.value==='') return;
-      const o = SIMC.ev[el.dataset.ev] ??= {}; o[el.dataset.fl] = el.dataset.fl==='rate' ? v/100 : v; return changed() }
-    if(el.dataset.tm){ const [h,mi] = el.value.split(':').map(Number); if(!isFinite(h) || !isFinite(mi)) return;
-      setPath(SIMC, el.dataset.tm, h*60+mi); return changed() }
-    if(el.dataset.slot){ const v = Math.max(0, Math.round(+el.value)); if(!isFinite(v) || el.value==='') return;
-      (SIM_OVER[DATE] ??= {})[el.dataset.slot] = v; el.classList.add('ed'); changed() }
   });
   document.addEventListener('keydown', e=>{ if(e.key==='Escape' && !$('#sheet').hidden) closeSheet() });
 
