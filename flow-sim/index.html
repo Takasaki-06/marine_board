@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#16324f">
+<title>人の流れシミュレーター｜しろわに水族館</title>
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="top" id="top"></header>
+
+  <main>
+    <!-- 人の流れ -->
+    <section class="view" id="v-flow" aria-label="人の流れ">
+      <div class="floors" id="floorTabs" role="tablist" aria-label="フロア"></div>
+      <!-- フロアマップ：左右にスワイプで 3F・2F・1F を切り替える -->
+      <div class="track" id="track" aria-label="フロアマップ（左右にスワイプで切り替え）"></div>
+      <div class="pager" id="pager" aria-hidden="true"></div>
+      <div class="stats" id="stats"></div>
+      <div class="legend">
+        <span><i class="dot dn"></i>入館者</span>
+        <span><i class="dot de"></i>ショーへ向かう・並ぶ</span>
+        <span><i class="dot db"></i>進めず止まっている</span>
+        <span><i class="glow"></i>混雑しているエリア</span>
+        <span><i class="cline"></i>混雑している通路</span>
+      </div>
+      <p class="hint">エリアや通路をタップすると、その時刻の混み具合を見てメモを書けます。下のグラフは1日の館内の人数で、つまみを動かすと時刻が変わります。</p>
+    </section>
+
+    <!-- 混雑予想 -->
+    <section class="view" id="v-forecast" aria-label="混雑予想" hidden></section>
+
+    <!-- メモ -->
+    <section class="view" id="v-memo" aria-label="メモ" hidden></section>
+
+    <!-- 設定 -->
+    <section class="view" id="v-settings" aria-label="設定" hidden></section>
+  </main>
+
+  <div class="player" id="player">
+    <button class="pbtn" id="playBtn" aria-label="再生">▶</button>
+    <div class="ptime num" id="clk"></div>
+    <div class="scrub">
+      <div class="sp-cap" id="sparkCap"></div>
+      <svg class="spark" id="spark" preserveAspectRatio="none" aria-hidden="true"></svg>
+      <div class="sp-tk" id="sparkTicks" aria-hidden="true"></div>
+      <input type="range" id="time" step="1" aria-label="時刻">
+    </div>
+    <button class="speed" id="speedBtn" aria-label="再生の速さ"></button>
+  </div>
+
+  <nav class="tabbar" id="tabbar">
+    <a href="#flow" data-v="flow"><span class="ic">◉</span>人の流れ</a>
+    <a href="#forecast" data-v="forecast"><span class="ic">⚠</span>混雑予想<b class="badge" id="warnBadge" hidden></b></a>
+    <a href="#memo" data-v="memo"><span class="ic">✎</span>メモ<b class="badge" id="memoBadge" hidden></b></a>
+    <a href="#settings" data-v="settings"><span class="ic">⚙</span>設定</a>
+  </nav>
+
+  <!-- エリアの詳細・メモを書く -->
+  <div class="scrim" id="scrim" hidden></div>
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" hidden></div>
+
+  <script src="js/data-visitors.js"></script>
+  <script src="js/forecast.js"></script>
+  <script src="js/base.js"></script>
+  <script src="js/walkdata.js"></script>
+  <script src="js/sim.js"></script>
+  <script src="js/app.js"></script>
+  <script src="js/walk.js"></script>
+</body>
+</html>
