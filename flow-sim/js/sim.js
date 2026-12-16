@@ -16,8 +16,10 @@
        開始時に入れなかった人は諦めて順路に戻る。終了後は◯分かけて退場し、元の順路へ
    ・その他のイベント：開始◯分前から館内の◯割がそのエリアへ向かい、終了まで留まる
    ・レストラン：入館者の◯割が、昼（初期値 12:30 前後）にレストランへ寄る
-   ・雨の日：かいじゅうアイランドは外なので、立ち寄る人が減り、屋根の下に固まる（目安人数が下がる）。
-       アイランドの通路も狭くなる。室内の展示に人が流れて滞在が少し長くなる
+   ・雨の日：かいじゅうアイランドは外なので、屋根の下に固まる（目安人数が下がる）。アイランドの通路も狭くなる。
+       水族館の回答（2026-12-16）「人の数自体は変わらない」ので、立ち寄る人は初期値では減らさない（設定で変更可）。
+       室内の展示に人が流れて滞在が少し長くなる
+   ・日ごとの入館の倍率：福岡マラソンなど道路が使えず来館が減る日を、日付を指定して登録できる
    base.js・walkdata.js の後に読み込む
    ========================================================= */
 
@@ -86,8 +88,9 @@ const CORR_DEN = 1.2;   // 通路の「目安人数」＝この密度（人/㎡�
 /* ---------- 初期値（すべて仮。設定タブで変えられる） ---------- */
 // 順路と滞在時間は水族館の回答（2026-12-10）：近海30分→森10分→大水槽30分→かいじゅう30分→深海5分→スナメリ5分→クラゲ5分→奄美15分→水鳥5分
 const SIM_DEFAULTS = {
-  ver: 2,
+  ver: 3,
   weather: 'sun', mult: 1, seed: 1,
+  dayMult: {},                               // 日付 → {mult, note}：その日だけの入館の倍率（例：福岡マラソンで減る日）
   route: ['A1a','A1b','A2','A3','A4','A5','A6','A7','A8a','A8b','A9','A10','L'],
   // dwell=平均滞在（分）、visit=立ち寄る割合、flow=1分に入れる人数
   stops: {
@@ -109,7 +112,9 @@ const SIM_DEFAULTS = {
   },
   cap: {},                                  // エリア → 目安人数
   meal: {share:.3, at:750, spread:50},       // レストランに寄る割合・ピークの時刻（分）・ばらつき（分）
-  rain: {area:'A4', visit:.6, cap:.6, width:.6, dwell:1.15},   // 雨の日：立ち寄り・目安人数・通路の幅の倍率、室内の滞在の倍率
+  // 雨の日：立ち寄り・目安人数・通路の幅の倍率、室内の滞在の倍率。
+  // 立ち寄りは水族館の回答（2026-12-16「雨でも人の数自体は変わらない。内側に寄って混む」）から 100%
+  rain: {area:'A4', visit:1, cap:.6, width:.6, dwell:1.15},
   pool: {seats:1200, open:20, admit:80, front:150, spill:'A1a', release:10},
   walk: {speed:45, jam:3},                   // 混んでいないときの歩く速さ（m/分）、通路に入れる上限の密度（人/㎡）
   ev: {},
@@ -127,7 +132,12 @@ function mergeDeep(a, b){
   }
   return a;
 }
+// 前の版（ver 2）の保存設定は引き継ぐ。雨の日の立ち寄りが前の初期値（60%）のままなら新しい初期値（100%）にする
+if(_ss.cfg && _ss.cfg.ver===2){ if(_ss.cfg.rain && _ss.cfg.rain.visit===.6) _ss.cfg.rain.visit = 1; _ss.cfg.ver = 3 }
 let SIMC = (_ss.cfg && _ss.cfg.ver===SIM_DEFAULTS.ver) ? mergeDeep(structuredClone(SIM_DEFAULTS), _ss.cfg) : structuredClone(SIM_DEFAULTS);
+// その日の入館の倍率（全体の倍率 × 日ごとの倍率）
+const dayMultOf = s => SIMC.dayMult?.[s]?.mult ?? 1;
+const simMult = () => SIMC.mult*dayMultOf(DATE);
 let SIM_OVER = _ss.over || {};
 let ST = _ss.T ?? 720;
 if(_ss.date) setDay(_ss.date, _ss.kubun || null); else applyHours();
@@ -209,7 +219,8 @@ function simulate(){
 
   // 入館者（10分の中では均等にばらす）
   const slots = tenMin(), arr = [];
-  for(const s of slots){ const x = s.n*C.mult; let n = Math.floor(x); if(R()<x-n) n++;
+  const mult = simMult();
+  for(const s of slots){ const x = s.n*mult; let n = Math.floor(x); if(R()<x-n) n++;
     for(let k=0;k<n;k++) arr.push(s.t+Math.floor(R()*s.len)) }
   arr.sort((a,b)=>a-b);
   const N = arr.length, T0 = OPEN, M = CLOSE-OPEN, lastCall = CLOSE-20;
