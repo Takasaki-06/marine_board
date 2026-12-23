@@ -74,6 +74,13 @@ const cloud = (()=>{
       catch(e){ if(!['auth/popup-closed-by-user','auth/cancelled-popup-request'].includes(e.code)) set({error: LOGIN_ERR[e.code] || `ログインできませんでした（${e.code || e.message}）`}) }
     },
     logout: () => A.signOut(auth),
+    // 管理者の一覧・追加・取り消し（できるのは管理者だけ。判定は Firestore のルール）
+    async admins(){
+      const s = await F.getDocs(F.collection(db, 'admins'));
+      return s.docs.map(d=>({email:d.id, name:String(d.data().name || ''), addedBy:d.data().addedBy || ''})).sort((a,b)=>a.email.localeCompare(b.email));
+    },
+    addAdmin: (email, name) => F.setDoc(F.doc(db, 'admins', email), {name, addedBy:Cloud.email, addedAt:F.serverTimestamp()}),
+    removeAdmin: email => F.deleteDoc(F.doc(db, 'admins', email)),
     // 保存：読んだ後にほかの管理者が保存していたら、上書きせずに 'conflict'
     async save(values){
       const rev = Cloud.rev;

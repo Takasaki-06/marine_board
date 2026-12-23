@@ -38,9 +38,52 @@ function onSharedChange(){ applyDraft(); if(RES) runNow(); renderAdmin(true) }
 function onCloudChange(){
   // ログアウト・別のアカウントになったら、保存していない変更は捨てる
   if(Cloud.state!=='admin' && Cloud.state!=='checking' && dirtyN()) discard();
+  if(Cloud.state!=='admin'){ ADMINS = null; INV = {mail:'', name:''}; INV_MSG = '' } else if(!ADMINS) loadAdmins();
   $('#admTab').hidden = Cloud.state!=='admin';
   $('#admLink').hidden = Cloud.state==='off' || Cloud.state==='admin';
   renderAdmin(true);
+}
+
+/* ---------- 管理者の一覧と追加 ---------- */
+// 設定値の下書きとは別で、押すとすぐに保存される
+let ADMINS = null, INV = {mail:'', name:''}, INV_MSG = '', INV_BUSY = false;   // ADMINS：null（読み込み中）・配列・'error'
+const RULES_OLD = '権限がありません。Firebase のルールが古い場合は、firebase/firestore.rules の中身に置き換えてください';
+async function loadAdmins(){
+  try{ const a = await cloud.admins(); if(Cloud.state!=='admin') return; ADMINS = a }
+  catch(e){ if(Cloud.state!=='admin') return; ADMINS = 'error'; INV_MSG = e.code==='permission-denied' ? RULES_OLD : '管理者の一覧を読めませんでした。通信の状態を確かめてください' }
+  renderAdmin(true);
+}
+function adminsBody(){
+  const list = Array.isArray(ADMINS) ? ADMINS.map(x=>{ const me = x.email===Cloud.email;
+    return `<div class="f adm"><span><b>${esc(x.name || x.email)}</b>${me?'（自分）':''}${x.name?`<small class="muted">${esc(x.email)}</small>`:''}</span>
+      ${x.addedBy && !me ? `<button class="btn sq" data-adm="admDel" data-m="${esc(x.email)}" aria-label="${esc(x.name || x.email)}を管理者から外す" ${INV_BUSY?'disabled':''}>外す</button>` : ''}</div>` }).join('')
+    : ADMINS===null ? aNote('読み込んでいます…') : '';
+  return aNote('管理者は、設定の変更と管理者の追加ができます。')+list
+    +`<div class="f"><label for="invMail">メールアドレス</label><input type="email" id="invMail" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="Google アカウント" value="${esc(INV.mail)}"></div>
+    <div class="f"><label for="invName">名前</label><input type="text" id="invName" autocomplete="off" maxlength="40" value="${esc(INV.name)}"></div>
+    <div class="bar2"><button class="btn pri" data-adm="admAdd" ${INV_BUSY?'disabled':''}>管理者に追加</button></div>
+    <p class="note" role="status">${esc(INV_MSG)}</p>`;
+}
+async function inviteAdmin(){
+  const mail = INV.mail.trim().toLowerCase(), name = INV.name.trim();
+  const say = t => { INV_MSG = t; renderAdmin(true) };
+  if(!/^[^@\/\s]+@[^@\/\s]+\.[^@\/\s]+$/.test(mail)) return say('メールアドレスを確かめてください');
+  if(Array.isArray(ADMINS) && ADMINS.some(x=>x.email===mail)) return say('この人はもう管理者です');
+  if(!confirm(`${name ? name+'（'+mail+'）' : mail} を管理者にしますか？\n設定の変更と、ほかの管理者の追加ができるようになります。`)) return;
+  await adminOp(()=>cloud.addAdmin(mail, name), ()=>{ INV = {mail:'', name:''}; return `${name || mail} を追加しました。メールは届かないので、このアプリの「管理者ログイン」から入れることを本人に伝えてください` }, '追加');
+}
+async function dropAdmin(mail){
+  const x = Array.isArray(ADMINS) && ADMINS.find(x=>x.email===mail); if(!x) return;
+  if(!confirm(`${x.name ? x.name+'（'+mail+'）' : mail} を管理者から外しますか？`)) return;
+  await adminOp(()=>cloud.removeAdmin(mail), ()=>`${x.name || mail} を管理者から外しました`, '取り消し');
+}
+async function adminOp(run, done, what){
+  INV_BUSY = true; INV_MSG = '保存しています…'; renderAdmin(true);
+  let ok = false;
+  try{ await run(); ok = true; INV_MSG = done() }
+  catch(e){ INV_MSG = e.code==='permission-denied' ? `${what}できませんでした。${RULES_OLD}` : `${what}できませんでした。通信の状態を確かめてください` }
+  INV_BUSY = false;
+  if(ok) await loadAdmins(); else renderAdmin(true);
 }
 
 /* ---------- 値の見せ方 ---------- */
@@ -139,6 +182,7 @@ function renderAdmin(force){
     +aCard('over', '10分毎の入館者', aNote(`${dateLabel(DATE)} の推計を書き換えます（倍率をかける前の人数）。空にすると推計に戻ります。`)
       +`<table class="tm10"><thead><tr><th>時刻</th><th>推計</th><th>使う値</th></tr></thead><tbody>${tenMin().map(s=>`<tr><td class="num">${fmt(s.t)}</td><td class="num muted">${s.base}</td>
         <td><input type="number" inputmode="numeric" min="0" max="5000" data-slot="${s.t}" data-base="${s.base}" value="${s.n}" aria-label="${fmt(s.t)}の入館者"></td></tr>`).join('')}</tbody></table>`)
+    +aCard('admins', '管理者', adminsBody())
     +`<div class="bar2"><button class="btn" data-adm="reset">すべてアプリの値に戻す</button></div>`;
   v.querySelectorAll('details').forEach(d=>{ d.open = open.has(d.dataset.card) });
   renderBar();
@@ -169,10 +213,13 @@ document.addEventListener('click', e=>{
   if(act==='retry') cloud.start();
   if(act==='logout' && (!dirtyN() || confirm('保存していない変更は消えます。ログアウトしますか？'))) cloud.logout();
   if(act==='save') saveDraft();
+  if(act==='admAdd') inviteAdmin();
+  if(act==='admDel') dropAdmin(b.dataset.m);
   if(act==='discard'){ ADM_MSG = ''; discard(); renderAdmin(true) }
   if(act==='reset'){ EDITS = Object.fromEntries(Object.keys(Cloud.values).map(k=>[k, DEL])); ADM_MSG = ''; applyDraft(); runNow(); renderAdmin(true) }
   if(act==='dmDel'){ const o = nowValue('dayMult'); delete o[b.dataset.d]; edit('dayMult', o); renderAdmin(true) }
 });
+document.addEventListener('input', e=>{ if(e.target.id==='invMail') INV.mail = e.target.value; if(e.target.id==='invName') INV.name = e.target.value });
 document.addEventListener('change', e=>{
   const el = e.target, key = el.dataset.set;
   if(!key && !el.dataset.slot && el.id!=='dmMult' && el.id!=='dmNote') return;

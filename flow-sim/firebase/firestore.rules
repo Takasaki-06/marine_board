@@ -18,13 +18,26 @@ service cloud.firestore {
         && d.rev == (resource == null ? 1 : resource.data.rev + 1)
         && d.updatedAt == request.time;
     }
+    function validAdmin(email) {
+      let d = request.resource.data;
+      return email == email.lower() && email.size() <= 254
+        && email.matches('[^@/ ]+@[^@/ ]+[.][^@/ ]+')
+        && d.keys().hasOnly(['name', 'addedBy', 'addedAt'])
+        && d.name is string && d.name.size() <= 40
+        && d.addedBy == request.auth.token.email
+        && d.addedAt == request.time;
+    }
     match /config/flow-sim {
       allow get: if true;
       allow create, update: if isAdmin() && valid();
     }
-    // 管理者の一覧（文書の ID ＝ メールアドレス）。追加・削除は Firebase コンソールからだけ
+    // 管理者の一覧（文書の ID ＝ メールアドレス）。見る・足すのは管理者だけ。自分の分だけは誰でも確かめられる
+    // アプリで足した人（addedBy がある）はアプリから外せる。コンソールで登録した人と自分自身は外せない（全員が締め出されるのを防ぐ）
     match /admins/{email} {
-      allow get: if google() && request.auth.token.email == email;
+      allow get: if google() && (request.auth.token.email == email || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && validAdmin(email);
+      allow delete: if isAdmin() && 'addedBy' in resource.data && email != request.auth.token.email;
     }
   }
 }

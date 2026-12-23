@@ -92,7 +92,8 @@
     （開いたままの画面には、開き直すか、5分以上たって画面に戻ったときに反映）
   職員：ログインは不要。つながらない所では、前に読んだ値（無ければ settings.js の値）で動く
   管理者だけが書けるようにしているのは Firestore のルール（firebase/firestore.rules）。画面でタブを隠すのは見た目だけ
-  準備の手順・管理者の追加は firebase/SETUP.txt。js/firebase-config.js が空の間は、ログインなしで settings.js の値だけで動く
+  管理者の追加：設定タブの「管理者」で、管理者だけができる（すぐに効く。メールは送られないので本人に伝える）
+  準備の手順は firebase/SETUP.txt。js/firebase-config.js が空の間は、ログインなしで settings.js の値だけで動く
   settings.js の書き方の例（settings.js の中にも例あり）
     'walk.speed': 50                                    … 1項目
     'stops.*.flow': 30                                  … '*' ＝ すべての立ち寄り先
