@@ -35,6 +35,7 @@ const SETTINGS = [
   {key:'stops.*.flow',   card:'順路と立ち寄り先',     label:'1分に入れる', unit:'人', min:1, max:500, step:1},
   {key:'cap.*',          card:'エリアの目安人数',     label:'目安人数', unit:'人', min:1, max:5000, step:10},
   {key:'over',           card:'10分毎の入館者',       label:'10分毎の入館者の書き換え（日付ごと）'},
+  {key:'meal.shareWd',   card:'昼食（レストラン）',   label:'レストランに寄る人（平日。meal.share は休日）', unit:'%', pct:1, min:0, max:1},
 ];
 
 /* ---------- 設定値の当てはめ ---------- */

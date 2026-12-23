@@ -83,6 +83,7 @@ const floorsOf = a => a && a[0]==='C' ? [CORR[a].f] : FLOORS.filter(f=>MAPS[f].s
 //   from/to … 'MM-DD'（from>to なら年をまたぐ）
 //   days … 'all'=毎日 / '土日祝' / '平日'=土日祝以外 / '休日'=土日祝＋冬休み(12/24〜1/6)は毎日
 //   times が空の期間は「その日はなし」
+// few … 定員のある体験など、館内の1割は集まらないもの（参加率を boost から決める。sim.js の evDefault）
 // 出典：公式のショースケジュール・体験ページ（2026-12-02 時点。10/1〜1/11 分のみ掲載。それ以外は仮）
 const EVENTS = [
   {name:'イルカ・アシカショー', area:'S', dur:30, boost:.35,
@@ -118,14 +119,14 @@ const EVENTS = [
   {name:'おやすみペンギン', area:'A4', dur:5, boost:.02,
     sched:[{from:'12-01', to:'01-11', days:'all', times:[940]},
            {from:'10-01', to:'11-30', days:'all', times:[970]}]},
-  {name:'エサやり体験「パクパクイルカ」', area:'A4', dur:15, boost:.04,
+  {name:'エサやり体験「パクパクイルカ」', area:'A4', dur:15, boost:.04, few:true,
     sched:[{from:'10-01', to:'11-30', days:'休日', times:[750]},
            {from:'12-01', to:'01-11', days:'休日', times:[800]}]},
-  {name:'ドキドキサメタッチ', area:'A3', dur:30, boost:.02,
+  {name:'ドキドキサメタッチ', area:'A3', dur:30, boost:.02, few:true,
     sched:[{from:'11-01', to:'02-29', days:'休日', times:[630,810]}]},
-  {name:'貸切バックヤードツアー', area:'A3', dur:30, boost:.01,
+  {name:'貸切バックヤードツアー', area:'A3', dur:30, boost:.01, few:true,
     sched:[{from:'11-01', to:'02-29', days:'休日', times:[690,930]}]},
-  {name:'アザラシと記念写真', area:'A4', dur:15, boost:.03,
+  {name:'アザラシと記念写真', area:'A4', dur:15, boost:.03, few:true,
     sched:[{from:'12-24', to:'12-25', days:'all',   times:[910]},
            {from:'11-01', to:'01-11', days:'土日祝', times:[840]}]},
 ];
@@ -158,6 +159,13 @@ function nightEntries(dayTotal){
   const w = hs.map((_,i)=>hs.length-i), ws = w.reduce((a,b)=>a+b,0);
   return {H:hs, E:w.map(x=>Math.round(dayTotal*NIGHT_RATE*x/ws))};
 }
+// 10分ごとの入館者数（水族館から 2026-12-23 受領。team-u-10min-entry-data.xlsx）
+// 休日・平日それぞれ中位の日の 10時台・11時台。0分〜50分の6つ。合計は VISITORS の時台の人数と同じ
+// この2日はそのままの人数になり、ほかの日は 10時台・11時台の中の割合として使う（sim.js の tenMin）
+const TEN_MIN_SAMPLE = {
+  休日:{date:'2025-09-06', 10:[164,150,135,112,97,90], 11:[164,155,147,131,115,106]},
+  平日:{date:'2025-10-28', 10:[84,76,68,57,49,46],     11:[88,84,80,71,62,57]},
+};
 const BY_DATE = Object.fromEntries(VISITORS.map(r=>[r[0], r]));
 let _day = null;
 function getDay(){

@@ -1,7 +1,8 @@
 /* =========================================================
    人流シミュレーション：設定・10分毎の入館者（仮）・計算
-   ・10分毎の入館者：時台ごとの入館者数（実績 or 予測）を、前後の時台とつながる
-     なだらかな形で10分に分ける（時台の合計は変えない）。実データではなく推計（仮）
+   ・10分毎の入館者：時台ごとの入館者数（実績 or 予測）を10分に分ける（時台の合計は変えない）
+       10時台・11時台は水族館の10分データ（base.js の TEN_MIN_SAMPLE）の割合、
+       ほかの時台は前後の時台とつながるなだらかな形（推計・仮）
    ・入館者一人ひとりを動かす（1分を4つに分けて15秒ずつ）：
        入館（2F入口の外）→ 順路どおりに立ち寄り先を回る → ショップ → 出口
        立ち寄り先の間は、地図から読み取った通路（js/walkdata.js：長さ・幅）を歩く
@@ -15,7 +16,7 @@
        はみ出し先（初期値：近海の入口側）に並び、そのエリアの人数に数える。
        開始時に入れなかった人は諦めて順路に戻る。終了後は◯分かけて退場し、元の順路へ
    ・その他のイベント：開始◯分前から館内の◯割がそのエリアへ向かい、終了まで留まる
-   ・レストラン：入館者の◯割が、昼（初期値 12:30 前後）にレストランへ寄る
+   ・レストラン：来館者全体の◯割（平日・休日別）が、昼（初期値 12:45 前後）にレストランへ寄る
    ・雨の日：かいじゅうアイランドは外なので、屋根の下に固まる（目安人数が下がる）。アイランドの通路も狭くなる。
        水族館の回答（2026-12-16）「人の数自体は変わらない」ので、立ち寄る人は初期値では減らさない（js/settings.js で変更可）。
        室内の展示に人が流れて滞在が少し長くなる
@@ -110,16 +111,20 @@ const SIM_DEFAULTS = {
     L:  {dwell:20, visit:.5,  flow:30},
   },
   cap: {},                                  // エリア → 目安人数
-  meal: {share:.3, at:750, spread:50},       // レストランに寄る割合・ピークの時刻（分）・ばらつき（分）
+  // レストラン：来館者全体のうち寄る割合（share＝休日、shareWd＝平日）・ピークの時刻（分）・ばらつき（分）
+  // 水族館の回答（2026-12-23）：平日2割・休日3割前後、11時台後半〜13時台に集中
+  meal: {share:.3, shareWd:.2, at:765, spread:45},
   // 雨の日：立ち寄り・目安人数・通路の幅の倍率、室内の滞在の倍率。
   // 立ち寄りは水族館の回答（2026-12-16「雨でも人の数自体は変わらない。内側に寄って混む」）から 100%
   rain: {area:'A4', visit:1, cap:.6, width:.6, dwell:1.15},
-  pool: {seats:1200, open:20, admit:80, front:150, spill:'A1a', release:10},
+  // 入場は1分30〜40人、退場は全体で10〜15分（水族館の回答 2026-12-23）→ 間をとる。席数・開場・列は仮
+  pool: {seats:1200, open:20, admit:35, front:150, spill:'A1a', release:12},
   walk: {speed:45, jam:3},                   // 混んでいないときの歩く速さ（m/分）、通路に入れる上限の密度（人/㎡）
   ev: {},                                   // イベントの参加率・向かい始めは evDefault（下）。変えるときは settings.js に 'ev.名前.rate' など
 };
 for(const z of ZONES) SIM_DEFAULTS.cap[z] = AREAS[z].cap;
-const evDefault = e => e.area==='S' ? {rate:.4, lead:30} : {rate:Math.min(.1, Math.max(.02, Math.round(e.boost*150)/100)), lead:10};
+// 参加率：その時に館内にいる人のうちの割合。大きなショーと大水槽のイベントは3〜4割、ほかの小さなイベントは1割前後（水族館の回答 2026-12-23、同日の訂正メール）
+const evDefault = e => e.area==='S' ? {rate:.35, lead:30} : {rate:e.few ? Math.max(.02, Math.round(e.boost*150)/100) : e.area==='A3' ? .35 : .1, lead:10};
 
 /* ---------- 保存 ---------- */
 const SIM_KEY = 'flow-sim-v1';
@@ -140,24 +145,25 @@ let ST = _ss.T ?? 720;
 if(_ss.date) setDay(_ss.date, _ss.kubun || null); else applyHours();
 function simSave(){ try{ localStorage.setItem(SIM_KEY, JSON.stringify({weather:SIMC.weather, T:ST, date:DATE, kubun:KUBUN})) }catch(e){} }
 
-/* ---------- 10分毎の入館者（仮） ---------- */
+/* ---------- 10分毎の入館者（10時台・11時台は水族館の10分データの割合、ほかは仮） ---------- */
 function tenMin(){
-  const g = getDay(), last = CLOSE-60, hs = [];
+  const g = getDay(), last = CLOSE-60, hs = [], sample = TEN_MIN_SAMPLE[kubunOf(g.type)];
   g.H.forEach((h,k)=>{
     const n = g.E[k]; if(!n) return;
     let a = Math.max(h*60, OPEN), b = Math.min((h+1)*60, last);
     if(b<=a){ b = Math.max(a, last); a = b-10 }
-    hs.push({a, b, n, r:n/(b-a)});
+    hs.push({a, b, n, r:n/(b-a), w:b-a===60 ? sample[h] : null});
   });
   const out = [];
   hs.forEach((x,k)=>{
     const v0 = k ? (hs[k-1].r+x.r)/2 : x.r, v1 = k<hs.length-1 ? (x.r+hs[k+1].r)/2 : x.r;
-    const w = [], ts = [];
+    let w = []; const ts = [];
     for(let s=Math.floor(x.a/10)*10; s<x.b; s+=10){
       const lo = Math.max(s,x.a), hi = Math.min(s+10,x.b); if(hi<=lo) continue;
       const f = ((lo+hi)/2-x.a)/(x.b-x.a);
       w.push(Math.max(0, v0+(v1-v0)*f)*(hi-lo)); ts.push([lo,hi-lo]);
     }
+    if(x.w) w = x.w;
     const sw = w.reduce((s,v)=>s+v,0) || 1, raw = w.map(v=>v/sw*x.n), fl = raw.map(Math.floor);
     let rest = x.n - fl.reduce((s,v)=>s+v,0);
     raw.map((v,j)=>[v-fl[j],j]).sort((p,q)=>q[0]-p[0]).forEach(([,j])=>{ if(rest>0){ fl[j]++; rest-- } });
@@ -196,6 +202,7 @@ function rng32(seed){ let a = (seed*2654435761)>>>0 || 1;
 //       cnt[分*NN+場所]、pc[分*NP+エリア・通路] = 人数、ec[分*NE+通路] = 通路の人数
 //       ログ（人ごとの動き）：場所に入った時刻・通路に入った時刻と端に着いた時刻 → 表示（walk.js）で使う
 const K_SUB = 4;   // 1分を何回に分けて歩かせるか
+const MEAL_END = 870;   // 昼食に向かうのはこの時刻まで（14:30）
 const SQUEEZE = 2; // 止まって◯分たつと、混んでいても少しずつ押し入る（向かい合って動けなくなるのを防ぐ）
 function simulate(){
   const C = SIMC, R = rng32(C.seed), rain = simRain();
@@ -222,7 +229,10 @@ function simulate(){
   const N = arr.length, T0 = OPEN, M = CLOSE-OPEN, lastCall = CLOSE-20;
   const gauss = () => Math.sqrt(-2*Math.log(R()||1e-9))*Math.cos(2*Math.PI*R());
   const mealT = new Float64Array(N);
-  for(let i=0;i<N;i++) mealT[i] = R()<C.meal.share ? Math.max(arr[i]+40, C.meal.at+gauss()*C.meal.spread) : Infinity;
+  // 昼に間に合わない人（遅く来た人）は寄れないので、間に合う人の中から「来館者全体の◯割」になるように選ぶ（夜間営業の夜の来館は数えない）
+  const share = kubunOf(getDay().type)==='平日' ? C.meal.shareWd : C.meal.share, mealBy = MEAL_END-60;
+  const mealP = Math.min(1, share*arr.filter(a=>a<1020).length/Math.max(1, arr.filter(a=>a<=mealBy).length));
+  for(let i=0;i<N;i++) mealT[i] = arr[i]<=mealBy && R()<mealP ? Math.max(arr[i]+40, C.meal.at+gauss()*C.meal.spread) : Infinity;
 
   const node = new Uint8Array(N).fill(N_PRE), ri = new Uint8Array(N), until = new Int32Array(N), ev = new Uint8Array(N),
         evi = new Int16Array(N).fill(-1), dep = new Float64Array(N), seen = new Uint8Array(N), blk = new Uint8Array(N),
@@ -241,10 +251,11 @@ function simulate(){
 
   const nextStop = i => {
     if(t>=lastCall) return N_OUT;
-    if(!ate[i] && t>=mealT[i] && t<870){ ate[i] = 1; return RS }
+    if(!ate[i] && t>=mealT[i] && t<MEAL_END){ ate[i] = 1; return RS }
     while(ri[i]<route.length){ const a = route[ri[i]++];
       if(a===S && seen[i]) continue;
       if(R()<visit[a]) return a }
+    if(!ate[i] && mealT[i]<Infinity && t>=660 && t<MEAL_END){ ate[i] = 1; return RS }   // 早く回り終えた人は、帰る前に寄る
     return N_OUT;
   };
   const goTo = (i, d) => {
@@ -313,9 +324,13 @@ function simulate(){
     // イベントの呼びかけ
     for(let k=0;k<EVS.length;k++){ const e = EVS[k]; if(t!==e.trig) continue;
       const span = Math.max(1, e.st-5-t);
-      for(let i=0;i<ap;i++){ const n = node[i];
-        if(n>=NN || n===N_Q || n===N_QX || ev[i]!==0 || (e.main && seen[i]) || t>=lastCall) continue;
-        if(R()<e.rate){ ev[i] = e.main ? 1 : 4; evi[i] = k; dep[i] = t+Math.floor(R()*span); e.deciders++ } } }
+      if(t>=lastCall) continue;
+      // もう見た人・ほかのイベントに向かう人は来ないので、残りの人の中から「館内の◯割」になるように選ぶ
+      const can = i => node[i]<NN && node[i]!==N_Q && node[i]!==N_QX && ev[i]===0 && !(e.main && seen[i]);
+      let inN = 0, canN = 0; for(let i=0;i<ap;i++) if(node[i]<NN){ inN++; if(can(i)) canN++ }
+      const p = Math.min(1, e.rate*inN/Math.max(1, canN));
+      for(let i=0;i<ap;i++){ if(!can(i)) continue;
+        if(R()<p){ ev[i] = e.main ? 1 : 4; evi[i] = k; dep[i] = t+Math.floor(R()*span); e.deciders++ } } }
 
     // ショープール
     for(const e of EVS){ if(!e.main) continue;
