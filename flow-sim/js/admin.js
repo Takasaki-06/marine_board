@@ -176,7 +176,7 @@ function renderAdmin(force){
     +aCard('ev', 'この日のショー・イベント', aNote('参加率＝館内にいる人のうち向かう割合。向かい始め＝開始の何分前に動き出すか。同じ名前のイベントは、ほかの日にも効きます。')
       +(evs.map(g=>`<div class="ar"><div class="nm">${ab(STOPS[g.area].z)}${esc(g.name)} <small class="muted num">${g.times.map(fmt).join('・')}</small></div>
         <div class="g"><label>参加率<span>${aInp(`ev.${g.name}.rate`)} %</span></label><label>向かい始め<span>${aInp(`ev.${g.name}.lead`)} 分前</span></label></div></div>`).join('') || aNote('この日のイベントはありません')))
-    +aCard('meal', '昼食（レストラン）', aFld('meal.share')+`<div class="f"><span>${defOf('meal.at').label}</span><input type="time" data-set="meal.at" min="09:00" max="20:00" value="${fmt(nowValue('meal.at')).padStart(5,'0')}"></div>`+aFld('meal.spread'))
+    +aCard('meal', '昼食（レストラン）', aFld('meal.share', 'レストランに寄る人（休日）')+aFld('meal.shareWd', 'レストランに寄る人（平日）')+`<div class="f"><span>${defOf('meal.at').label}</span><input type="time" data-set="meal.at" min="09:00" max="20:00" value="${fmt(nowValue('meal.at')).padStart(5,'0')}"></div>`+aFld('meal.spread'))
     +aCard('route', '順路と立ち寄り先', routeBody())
     +aCard('cap', 'エリアの目安人数', aNote('目安の60%からやや混雑、90%から混雑と判定します。')+ZONES.filter(z=>z!=='S').map(z=>aFld('cap.'+z, ab(z)+esc(AREAS[z].name))).join(''))
     +aCard('over', '10分毎の入館者', aNote(`${dateLabel(DATE)} の推計を書き換えます（倍率をかける前の人数）。空にすると推計に戻ります。`)
