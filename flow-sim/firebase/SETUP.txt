@@ -1,0 +1,42 @@
+管理者ログインと共有の設定：Firebase の準備（最初の1回だけ・無料の Spark プランで足りる）
+
+1. プロジェクトを作る
+   https://console.firebase.google.com/ → プロジェクトを追加（Google アナリティクスは不要）
+
+2. Google ログインを有効にする
+   Authentication → 始める → ログイン方法 → Google → 有効にする → サポートメールを選んで保存
+
+3. ログインを許可する場所を入れる
+   Authentication → 設定 → 承認済みドメイン
+   ・試すとき： localhost が無ければ追加
+   ・公開したとき： 公開先のドメインを追加（例：xxxx.github.io）
+
+4. データベースを作る
+   Firestore Database → データベースの作成 → 場所 asia-northeast1（東京）→ 本番環境モード
+
+5. ルールを入れる（ここが「管理者だけ書ける」の本体。必ず行う。
+   firestore.rules を直したときも、もう一度ここで入れ替える）
+   Firestore Database → ルール → 中身を firebase/firestore.rules に丸ごと置き換えて「公開」
+
+6. 最初の管理者を登録する（2人目からは、アプリの設定タブの「管理者」で足せる）
+   Firestore Database → データ → コレクションを開始
+     コレクション ID： admins
+     ドキュメント ID： 管理者の Google アカウントのメールアドレス（小文字で）
+     フィールド      ： name（文字列）に名前など。中身は使わない
+   ・ここ（コンソール）で登録した人は、アプリからは外せない（全員が締め出されるのを防ぐため）。外すときはドキュメントを消す
+   ・アプリで足した人は、アプリの「外す」で外せる
+
+7. アプリにつなぐ
+   プロジェクトの設定（歯車）→ 全般 → マイアプリ → ウェブ（</>）でアプリを登録
+   表示された apiKey・authDomain・projectId・appId を js/firebase-config.js に写す
+   （この4つは公開されてもよい値。守っているのは 5 のルール）
+
+8. 確かめる
+   flow-sim フォルダで  python -m http.server 8766  → http://localhost:8766/ を開く
+   （index.html を直接開いた画面では、Google ログインは使えない）
+   画面の下の「管理者ログイン」→ 6 で登録したアカウントでログイン → 「設定」タブが出る
+   登録していないアカウントでは「管理者として登録されていません」と出る
+
+開発用：本物の Firebase を使わずに試す（Node.js と Java が必要。firebase-tools 14 は Java 21 で動く）
+   flow-sim フォルダで  npx firebase-tools@14 emulators:start --only auth,firestore --project demo-flow-sim
+   → http://localhost:8766/?emu を開く（?emu は localhost・127.0.0.1 でだけ効く）

@@ -1,5 +1,5 @@
 /* =========================================================
-   画面：人の流れ（マップ）・混雑予想・メモ（設定はアプリ側：js/settings.js）
+   画面：人の流れ（マップ）・混雑予想・メモ（設定の画面は js/admin.js）
    計算は js/sim.js。ここは表示と操作だけ
    ========================================================= */
 
@@ -445,11 +445,12 @@ function renderView(){
   if(!RES) return;
   if(VIEW==='forecast') renderForecast();
   if(VIEW==='memo') renderMemo();
+  if(VIEW==='settings') renderAdmin();
 }
 function route(){
   const v = (location.hash || '#flow').slice(1);
-  VIEW = ['flow','forecast','memo'].includes(v) ? v : 'flow';   // 前の版の #settings などは人の流れへ
-  for(const x of ['flow','forecast','memo']) $('#v-'+x).hidden = x!==VIEW;
+  VIEW = ['flow','forecast','memo','settings'].includes(v) ? v : 'flow';
+  for(const x of ['flow','forecast','memo','settings']) $('#v-'+x).hidden = x!==VIEW;
   document.querySelectorAll('#tabbar a').forEach(a=>a.classList.toggle('on', a.dataset.v===VIEW));
   $('#player').hidden = VIEW!=='flow'; document.body.classList.toggle('has-player', VIEW==='flow');
   if(VIEW!=='flow' && PLAY) setPlay(false);
