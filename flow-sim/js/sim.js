@@ -85,7 +85,7 @@ const PIDX = Object.fromEntries(ORDER.map((a,i)=>[a,i]));
 GE.forEach((e,j)=>{ EG[j] = PIDX[Object.keys(CORR).find(k=>CORR[k].edges.includes(j))] });
 const CORR_DEN = 1.2;   // 通路の「目安人数」＝この密度（人/㎡）×面積。目安の60%＝0.7人/㎡から「やや混雑」
 
-/* ---------- 初期値（すべて仮。変えるときは js/settings.js に書く。画面からは変えられない） ---------- */
+/* ---------- 初期値（すべて仮。変えるときは js/settings.js に書くか、管理者が設定画面で変える） ---------- */
 // 順路と滞在時間は水族館の回答（2026-12-10）：近海30分→森10分→大水槽30分→かいじゅう30分→深海5分→スナメリ5分→クラゲ5分→奄美15分→水鳥5分
 const SIM_DEFAULTS = {
   weather: 'sun', mult: 1, seed: 1,          // 天気だけは画面の上で切り替える（このブラウザに保存）
@@ -124,14 +124,18 @@ const evDefault = e => e.area==='S' ? {rate:.4, lead:30} : {rate:Math.min(.1, Ma
 /* ---------- 保存 ---------- */
 const SIM_KEY = 'flow-sim-v1';
 const _ss = (()=>{ try{ return JSON.parse(localStorage.getItem(SIM_KEY)) || {} }catch(e){ return {} } })();
-// 設定はアプリ側（初期値 ＋ js/settings.js）だけで決まる。ブラウザに保存するのは天気・日付・時刻だけ
-// （前の版でブラウザに保存した設定は使わない）
+// 設定は 初期値 ＋ js/settings.js ＋ 管理者が保存した値（js/cloud.js）で決まる。職員が変えるのは天気・日付・時刻だけ
+// 管理者が保存した値は、前に読んだものをブラウザに控えておき、つながらない所でも使う
+const SHARED_KEY = 'flow-sim-shared';
+try{ setShared(JSON.parse(localStorage.getItem(SHARED_KEY))?.values) }catch(e){}
 let SIMC = buildConfig();
 SIMC.weather = _ss.weather || _ss.cfg?.weather || SIMC.weather;
 // その日の入館の倍率（全体の倍率 × 日ごとの倍率）
 const dayMultOf = s => SIMC.dayMult?.[s]?.mult ?? 1;
 const simMult = () => SIMC.mult*dayMultOf(DATE);
-const SIM_OVER = overSetting();
+let SIM_OVER = overSetting();
+// 設定値が変わったときに作り直す（天気はそのまま）
+function reconfigure(){ const w = SIMC.weather; SIMC = buildConfig(); SIMC.weather = w; SIM_OVER = overSetting() }
 let ST = _ss.T ?? 720;
 if(_ss.date) setDay(_ss.date, _ss.kubun || null); else applyHours();
 function simSave(){ try{ localStorage.setItem(SIM_KEY, JSON.stringify({weather:SIMC.weather, T:ST, date:DATE, kubun:KUBUN})) }catch(e){} }
