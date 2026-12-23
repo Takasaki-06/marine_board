@@ -13,6 +13,7 @@ const memoSave = () => { try{ localStorage.setItem(MEMO_KEY, JSON.stringify(MEMO
 /* ---------- 状態 ---------- */
 let RES = null, BASE = null, TF = ST, PLAY = false, SPEED = 5, FLOOR = '3F', LASTM = -1, WARN = [], VIEW = 'flow', SEL = null;
 let MEMO_FILTER = 'day', WARN_FILTER = 'all';
+let SHEET_PH = [], SHEET_PH_DEL = [];   // シートで編集中の写真 {id, url, blob（まだ保存していない写真だけ）}・外した保存済みの写真の id
 const SPEEDS = [2, 5, 10, 20];
 const CV = {};       // フロア → {box, glow, dots}
 let OFF = null;
@@ -279,28 +280,58 @@ function openArea(a, t=null, editId=null){
       ${stuckIn(RES,m,k) ? `<span class="muted">${isCorr(a)?'先に進めず止まっている':'出られず止まっている'} ${num(stuckIn(RES,m,k))}人</span>` : ''}
       ${k===RES.spill && RES.cnt[m*NN+N_QX] ? `<span class="muted">うち待ち列 ${num(RES.cnt[m*NN+N_QX])}人</span>` : ''}</div>
     ${areaChart(k, m)}
-    ${prev.length ? `<div class="prev">${prev.map(x=>`<div><small>${fmt(x.t)}・予想${x.pct}%${x.count!=null?`・数えた ${x.count}人`:''}</small>${esc(x.text)}</div>`).join('')}</div>` : ''}
+    ${prev.length ? `<div class="prev">${prev.map(x=>`<div><small>${fmt(x.t)}・予想${x.pct}%${x.count!=null?`・数えた ${x.count}人`:''}${x.photos?.length?`・写真${x.photos.length}枚`:''}</small>${esc(x.text)}</div>`).join('')}</div>` : ''}
     ${cntBox(a, ed ? ed.t : RES.T0+m, ed)}
     <label for="memoTx" class="muted">${ed ? 'メモを直す' : 'メモ'}</label>
     <textarea id="memoTx" placeholder="${isCorr(a) ? '例：ショー後にこの通路で人が止まる。立ち止まらないよう声かけ' : '例：ショー前に待ち列が近海まで伸びる。誘導スタッフを1人追加'}">${ed ? esc(ed.text) : ''}</textarea>
+    <div class="phs" id="sheetPh"></div>
+    <label class="btn phadd">写真を追加<input type="file" id="phIn" accept="image/*" multiple hidden></label>
     <div class="acts"><button class="btn" data-act="sheetClose">閉じる</button>
       <button class="btn pri" data-act="memoSave" data-area="${a}" ${editId?`data-id="${editId}"`:''}>保存</button></div>`;
+  phDrop(); SHEET_PH = (ed?.photos || []).map(id=>({id})); SHEET_PH_DEL = [];
   $('#sheet').hidden = false; $('#scrim').hidden = false;
-  cntRefresh();
+  cntRefresh(); renderSheetPh();
 }
-function closeSheet(){ $('#sheet').hidden = true; $('#scrim').hidden = true }
+function closeSheet(){ $('#sheet').hidden = true; $('#scrim').hidden = true; phDrop() }
+
+/* ---------- メモの写真（保存は js/photos.js） ---------- */
+const phThumb = (id, src) => `<button class="ph" data-act="phView" aria-label="写真を大きく見る"><img ${src ? `src="${src}"` : `data-ph="${id}"`} alt="写真"></button>`;
+function renderSheetPh(){
+  const el = $('#sheetPh'); if(!el) return;
+  el.innerHTML = SHEET_PH.map((p,i)=>`<div class="phw">${phThumb(p.id, p.url)}<button class="phrm" data-act="phRm" data-i="${i}" aria-label="この写真を外す">×</button></div>`).join('');
+  phFill(el);
+}
+// 保存しないで閉じたとき：追加しただけの写真の URL を捨てる
+function phDrop(){ for(const p of SHEET_PH) if(p.blob) URL.revokeObjectURL(p.url); SHEET_PH = []; SHEET_PH_DEL = [] }
+async function phAdd(files){
+  const list = [...files].filter(f=>f.type.startsWith('image/')); if(!list.length) return;
+  const keep = SHEET_PH;
+  for(const f of list){ const blob = await phShrink(f); if(keep!==SHEET_PH) return;   // 縮めている間にシートを閉じた
+    SHEET_PH.push({id:phId(), blob, url:URL.createObjectURL(blob), at:Date.now()}); renderSheetPh() }
+}
+function phRemove(i){
+  const [p] = SHEET_PH.splice(i, 1); if(!p) return;
+  if(p.blob) URL.revokeObjectURL(p.url); else SHEET_PH_DEL.push(p.id);   // 保存済みの写真は「保存」を押したときに消す
+  renderSheetPh();
+}
+function phView(src){ if(!src) return; $('#phBig').src = src; $('#phView').showModal() }
 // メモか数えた人数のどちらかがあれば保存。時刻は「記録する時刻」、予想（people・pct）はその時刻の値
-function saveMemo(btn){
-  const text = $('#memoTx').value.trim(), count = CNT.touched ? CNT.n : null;
-  if(!text && count==null){ $('#memoTx').focus(); return }
+async function saveMemo(btn){
+  const text = $('#memoTx').value.trim(), count = CNT.touched ? CNT.n : null, photos = SHEET_PH.map(p=>p.id);
+  if(!text && count==null && !photos.length){ $('#memoTx').focus(); return }
+  const add = SHEET_PH.filter(p=>p.blob);
+  if(add.length){ btn.disabled = true;
+    try{ await phPut(add) }catch(e){ btn.disabled = false; alert('写真を保存できませんでした。スマホの空き容量を確認してください。'); return }
+    for(const p of add){ _phUrl.set(p.id, p.url); delete p.blob } }   // 保存した写真の URL はそのまま一覧の表示に使う
+  phDel(SHEET_PH_DEL).catch(()=>{}); phForget(SHEET_PH_DEL);
   const [h,mi] = ($('#cntT').value || '').split(':').map(Number);
   const a = btn.dataset.area, k = ORDER.indexOf(a);
   const t = isFinite(h) && isFinite(mi) ? Math.max(RES.T0, Math.min(RES.T0+RES.M-1, h*60+mi)) : RES.T0+curM();
   const v = cntPred(a, t), pred = {t, people:Math.round(v), pct:Math.round(v/RES.cap[k]*100)};
   if(btn.dataset.id){ const x = MEMOS.find(x=>x.id===btn.dataset.id);
-    if(x) Object.assign(x, pred, {text, count, updated:new Date().toISOString()}) }
+    if(x) Object.assign(x, pred, {text, count, photos, updated:new Date().toISOString()}) }
   else MEMOS.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6), date:DATE, area:a, ...pred,
-      weather:SIMC.weather, mult:+simMult().toFixed(2), text, count, created:new Date().toISOString()});
+      weather:SIMC.weather, mult:+simMult().toFixed(2), text, count, photos, created:new Date().toISOString()});
   memoSave(); closeSheet(); renderBadges(); if(VIEW==='memo') renderMemo();
   LASTM = -1; draw(true);
 }
@@ -369,16 +400,18 @@ function renderMemo(){
           <span class="num">${dateLabel(x.date)} ${fmt(x.t)}</span><span class="lvl l${L}">予想 ${x.pct}%・${num(x.people)}人</span></div>
         ${x.count!=null ? `<div class="cntline">数えた <b class="num">${num(x.count)}</b>人（予想の${x.people ? Math.round(x.count/x.people*100) : '—'}%）</div>` : ''}
         ${x.text ? `<div class="tx">${esc(x.text)}</div>` : ''}
+        ${x.photos?.length ? `<div class="phs">${x.photos.map(id=>phThumb(id)).join('')}</div>` : ''}
         <div class="meta">${wxLabel(x.weather)}${x.mult!==1?`・入館×${x.mult}`:''}の予想で記録</div>
         <div class="acts"><button class="btn" data-act="memoMap" data-id="${x.id}">マップで見る</button>
           <button class="btn" data-act="memoEdit" data-id="${x.id}">直す</button>
           <button class="btn danger" data-act="memoDel" data-id="${x.id}">削除</button></div></div>` }).join('')
       : `<div class="card empty">${MEMO_FILTER==='day'?'この日のメモはまだありません':'メモはまだありません'}</div>`}`;
+  phFill($('#v-memo'));
 }
 function memoText(){
   return MEMOS.filter(x=>MEMO_FILTER==='all' || x.date===DATE).sort((p,q)=>p.date.localeCompare(q.date) || p.t-q.t)
     .map(x=>`【${dateLabel(x.date)} ${fmt(x.t)} ${AREAS[x.area].name}（予想${x.pct}%・${x.people}人・${wxLabel(x.weather)}）】`
-      + (x.count!=null ? `\n数えた ${x.count}人` : '') + (x.text ? `\n${x.text}` : '')).join('\n\n');
+      + (x.count!=null ? `\n数えた ${x.count}人` : '') + (x.text ? `\n${x.text}` : '') + (x.photos?.length ? `\n（写真${x.photos.length}枚）` : '')).join('\n\n');
 }
 async function memoGo(id){
   const x = MEMOS.find(x=>x.id===id); if(!x) return;
@@ -454,6 +487,7 @@ document.addEventListener('DOMContentLoaded', ()=>{
   $('#playBtn').addEventListener('click', ()=>setPlay(!PLAY));
   $('#speedBtn').addEventListener('click', ()=>{ SPEED = SPEEDS[(SPEEDS.indexOf(SPEED)+1)%SPEEDS.length]; $('#speedBtn').textContent = `${SPEED}分/秒` });
   $('#scrim').addEventListener('click', closeSheet);
+  $('#phView').addEventListener('click', e=>{ if(e.target.id==='phView') e.target.close() });   // 写真の外を押すと閉じる
   window.addEventListener('hashchange', route);
 
   document.addEventListener('click', async e=>{
@@ -470,12 +504,16 @@ document.addEventListener('DOMContentLoaded', ()=>{
     if(act==='memo') openArea(b.dataset.a, +b.dataset.t);
     if(act==='sheetClose') closeSheet();
     if(act==='memoSave') saveMemo(b);
+    if(act==='phRm') phRemove(+b.dataset.i);
+    if(act==='phView') phView(b.querySelector('img')?.src);
+    if(act==='phClose') $('#phView').close();
     if(act==='memoMap') memoGo(b.dataset.id);
     if(act==='memoEdit'){ const x = MEMOS.find(x=>x.id===b.dataset.id); if(!x) return;
       if(x.date!==DATE) goDay(x.date); openArea(null, null, x.id) }
     if(act==='memoDel'){ const x = MEMOS.find(x=>x.id===b.dataset.id);
       if(x && confirm(`${AREAS[x.area].name}（${dateLabel(x.date)} ${fmt(x.t)}）のメモを削除しますか？\n元に戻せません。`)){
-        MEMOS = MEMOS.filter(y=>y!==x); memoSave(); renderBadges(); renderMemo() } }
+        MEMOS = MEMOS.filter(y=>y!==x); memoSave(); renderBadges(); renderMemo();
+        if(x.photos?.length){ phDel(x.photos).catch(()=>{}); phForget(x.photos) } } }
     if(act==='memoCopy'){ try{ await navigator.clipboard.writeText(memoText()); b.textContent = 'コピーしました' }catch(err){ b.textContent = 'コピーできませんでした' }
       setTimeout(()=>{ b.textContent = '文字でコピー' }, 1800) }
     if(act==='baseSet'){ setBase(); renderForecast() }
@@ -487,8 +525,9 @@ document.addEventListener('DOMContentLoaded', ()=>{
     const el = e.target;
     if(el.id==='dateIn') return goDay(el.value);
     if(el.id==='cntT') return cntRefresh();
+    if(el.id==='phIn'){ phAdd(el.files); el.value = '' }
   });
-  document.addEventListener('keydown', e=>{ if(e.key==='Escape' && !$('#sheet').hidden) closeSheet() });
+  document.addEventListener('keydown', e=>{ if(e.key==='Escape' && !$('#sheet').hidden && !$('#phView').open) closeSheet() });
 
   runNow();
   route();
